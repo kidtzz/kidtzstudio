@@ -344,6 +344,99 @@ def upload_to_tiktok(payload: TikTokUploadRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+class ThreadsUploadRequest(BaseModel):
+    job_id: str
+    filename: str
+    account: str = "Valeriexxin"
+    caption: str | None = None
+
+
+@app.get("/api/shopee-threads/sheet")
+def get_shopee_threads_sheet(
+    sheet_url: str = "https://docs.google.com/spreadsheets/d/1WbvHvJG-LkvdPYLgM8Db5OBIR2ro-_ucQwjbFP62V3A/edit?usp=sharing",
+) -> dict[str, Any]:
+    import csv
+    import io
+    import re
+    import urllib.request
+
+    m = re.search(r"/spreadsheets/d/([a-zA-Z0-9-_]+)", sheet_url)
+    if not m:
+        raise HTTPException(status_code=400, detail="Link Google Sheets tidak valid.")
+    sheet_id = m.group(1)
+    csv_url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=csv"
+    try:
+        with urllib.request.urlopen(csv_url, timeout=20) as resp:
+            text = resp.read().decode("utf-8", errors="replace")
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Gagal membaca Google Sheets: {exc}") from exc
+
+    reader = csv.DictReader(io.StringIO(text))
+    items: list[dict[str, str]] = []
+    for row in reader:
+        clean_row = { (k or "").strip(): (v or "").strip() for k, v in row.items() if k }
+        if not clean_row.get("url"):
+            continue
+        items.append(clean_row)
+    return {"items": items}
+
+
+@app.post("/api/threads/upload")
+def upload_to_threads(payload: ThreadsUploadRequest) -> dict[str, Any]:
+    import os
+    from core.threads_uploader import publish_to_threads
+
+    job = job_queue.get(payload.job_id)
+    if not job or not job.result or not isinstance(job.result.get("videos"), list):
+        raise HTTPException(status_code=404, detail="Job atau hasil tidak ditemukan.")
+
+    target_item = next((v for v in job.result["videos"] if v.get("filename") == payload.filename), None)
+    if not target_item:
+        raise HTTPException(status_code=404, detail="Item hasil tidak ditemukan.")
+
+    text = (payload.caption if payload.caption is not None else (target_item.get("caption") or target_item.get("title") or ""))
+    full_text = text.strip()
+    media_urls = target_item.get("gallery") or [target_item.get("url")]
+    shopee_url = target_item.get("shopee_url") or ""
+    reply_text = f"bisa check disini\n{shopee_url}" if shopee_url else ""
+    public_base_url = os.environ.get("PUBLIC_BASE_URL", "https://wife-reason-anchor.ngrok-free.dev").strip()
+
+    topic_tag = (target_item.get("hashtags") or "").replace("Community:", "").strip()
+    try:
+        res = publish_to_threads(
+            account=payload.account,
+            text=full_text,
+            media_urls=media_urls,
+            public_base_url=public_base_url,
+            reply_text=reply_text,
+            topic_tag=topic_tag,
+        )
+        target_item["threads_uploaded"] = True
+        job._persist()
+
+        webhook_file = CREDENTIALS_DIR / "sheets_webhook.txt"
+        webhook_url = os.environ.get("SHEETS_WEBHOOK_URL", "").strip()
+        if not webhook_url and webhook_file.exists():
+            webhook_url = webhook_file.read_text(encoding="utf-8").strip()
+        if webhook_url and shopee_url:
+            try:
+                import json as _json
+                import urllib.request as _req
+                data = _json.dumps({
+                    "url": shopee_url,
+                    "id": str(res.get("id") or ""),
+                    "topic_tag": topic_tag,
+                }).encode("utf-8")
+                req = _req.Request(webhook_url, data=data, headers={"Content-Type": "application/json"}, method="POST")
+                _req.urlopen(req, timeout=10).read()
+            except Exception:
+                pass
+
+        return res
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 class InstagramUploadRequest(BaseModel):
     job_id: str
     filename: str

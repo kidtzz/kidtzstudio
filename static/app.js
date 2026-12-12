@@ -22,6 +22,9 @@ btnDetailCancelEl.onclick = async () => {
 };
 
 function openJobDetail(jobId) {
+  document.getElementById("shopee-sheet-panel")?.classList.add("hidden");
+  document.getElementById("shopee-history-panel")?.classList.add("hidden");
+  if (resultsSectionEl) resultsSectionEl.style.removeProperty("display");
   openDetailJobId = jobId;
   workspaceEl.classList.add("hidden");
   resultsSectionEl.classList.add("hidden");
@@ -227,6 +230,8 @@ async function init() {
       showAnalytics();
     } else if (lastView === "schedule") {
       showSchedule();
+    } else if (lastView === "shopee_history") {
+      showShopeeHistory();
     } else if (lastView && lastView.startsWith("module:")) {
       const mid = lastView.slice(7);
       selectModule(modules.some((m) => m.id === mid) ? mid : modules[0].id);
@@ -240,15 +245,16 @@ async function init() {
 }
 
 function renderSidebar() {
-  const order = ["youtube_clips", "live_clipper", "ai_animation", "affiliate_video"];
-  modules.sort((a, b) => {
+  const order = ["youtube_clips", "live_clipper", "shopee_threads"];
+  const visibleModules = modules.filter((m) => !["ai_animation", "affiliate_video"].includes(m.id));
+  visibleModules.sort((a, b) => {
     const ia = order.indexOf(a.id);
     const ib = order.indexOf(b.id);
     return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
   });
   moduleListEl.innerHTML = "";
-  modules.forEach((mod) => {
-    if (mod.id === "ai_animation") {
+  visibleModules.forEach((mod) => {
+    if (mod.id === "shopee_threads") {
       const sep = document.createElement("div");
       sep.style.cssText = "border-top:1px solid var(--border);margin:6px 0;";
       moduleListEl.appendChild(sep);
@@ -259,6 +265,14 @@ function renderSidebar() {
     btn.dataset.id = mod.id;
     btn.onclick = () => selectModule(mod.id);
     moduleListEl.appendChild(btn);
+    if (mod.id === "shopee_threads") {
+      const histBtn = document.createElement("button");
+      histBtn.id = "nav-shopee-history";
+      histBtn.className = "module-btn";
+      histBtn.textContent = "Shopee History";
+      histBtn.onclick = () => showShopeeHistory();
+      moduleListEl.appendChild(histBtn);
+    }
   });
 }
 
@@ -277,6 +291,8 @@ function selectModule(moduleId) {
   saveCurrentDraft();
   localStorage.setItem("vidforge_last_view", `module:${moduleId}`);
   resultsSectionEl.style.gridColumn = "";
+  resultsSectionEl.classList.remove("hidden");
+  resultsSectionEl.style.removeProperty("display");
   workspaceEl.classList.remove("hidden");
   historySectionEl.classList.add("hidden");
   analyticsSectionEl.classList.add("hidden");
@@ -301,6 +317,7 @@ function selectModule(moduleId) {
     formDraftsByModule[moduleId] = { ...mJob.data.input_data };
   }
   renderForm(activeModule.input_schema);
+  renderShopeeSheetPanel(moduleId);
 
   const submitBtn = moduleFormEl.querySelector("button[type='submit']");
   if (activeQueue.length > 0) {
@@ -641,18 +658,56 @@ function renderResults(videos, jobId) {
                <button type="button" class="btn-download" style="flex:1;margin-top:0;background:#0f172a;color:#fff;border:1px solid var(--border);cursor:pointer;" onclick="uploadTikTok('${jid}', '${escapeHtml(v.filename)}', this)">Upload ke TikTok</button>
              </div>`
           : "");
+    const isShopeeThreads = activeModule?.id === "shopee_threads" || Array.isArray(v.gallery);
+    const threadsBtn = v.threads_uploaded
+      ? `<span class="btn-download" style="background:#16a34a;color:#fff;margin-top:4px;">✓ Uploaded to Threads</span>`
+      : (jid && isShopeeThreads
+          ? `<textarea class="threads-caption-edit" rows="4" style="width:100%;margin-top:6px;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:0.8rem;resize:vertical;">${escapeHtml(v.caption || "")}</textarea>
+             <div style="display:flex;gap:6px;margin-top:4px;">
+               <select class="threads-account" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:0.82rem;">
+                 <option value="Valeriexxin" ${v.account === "Valeriexxin" ? "selected" : ""}>Valeriexxin</option>
+                 <option value="Keiraxkit" ${v.account === "Keiraxkit" ? "selected" : ""}>Keiraxkit</option>
+                 <option value="cheriexlim" ${v.account === "cheriexlim" ? "selected" : ""}>cheriexlim</option>
+               </select>
+               <button type="button" class="btn-download" style="flex:1;margin-top:0;background:#111;color:#fff;border:1px solid var(--border);cursor:pointer;" onclick="uploadThreads('${jid}', '${escapeHtml(v.filename)}', this)">Upload ke Threads</button>
+             </div>`
+          : "");
     const hookBadge = v.hook_score
       ? `<span class="badge" style="align-self:flex-start;">Hook ${escapeHtml(v.hook_score)}/10</span>`
       : "";
+    const isImage = /\.(jpe?g|png|webp|gif)$/i.test(v.filename || v.url || "");
+    let mediaEl = "";
+    if (Array.isArray(v.gallery) && v.gallery.length > 1) {
+      const slides = v.gallery
+        .map((u, idx) => {
+          const isImg = /\.(jpe?g|png|webp|gif)$/i.test(u);
+          const display = idx === 0 ? "block" : "none";
+          return isImg
+            ? `<img class="carousel-slide" src="${u}" onerror="(function(el){const w=el.closest('.carousel-wrap');el.remove();if(!w)return;const s=w.querySelectorAll('.carousel-slide');if(!s.length){w.remove();return;}s[0].style.display='block';w.dataset.idx=0;const c=w.querySelector('.carousel-count');if(c)c.textContent='1 / '+s.length;})(this)" style="display:${display};width:100%;aspect-ratio:9/16;object-fit:cover;background:#000;" />`
+            : `<video class="carousel-slide" src="${u}" controls playsinline style="display:${display};width:100%;aspect-ratio:9/16;background:#000;"></video>`;
+        })
+        .join("");
+      mediaEl = `
+        <div class="carousel-wrap" data-idx="0" style="position:relative;width:100%;">
+          ${slides}
+          <button type="button" onclick="(function(b){const w=b.closest('.carousel-wrap');const s=w.querySelectorAll('.carousel-slide');let i=(+w.dataset.idx-1+s.length)%s.length;s.forEach((el,k)=>el.style.display=k===i?'block':'none');w.dataset.idx=i;w.querySelector('.carousel-count').textContent=(i+1)+' / '+s.length;})(this)" style="position:absolute;left:8px;top:50%;transform:translateY(-50%);background:rgba(0,0,0,0.6);color:#fff;border:none;border-radius:50%;width:32px;height:32px;cursor:pointer;">‹</button>
+          <button type="button" onclick="(function(b){const w=b.closest('.carousel-wrap');const s=w.querySelectorAll('.carousel-slide');let i=(+w.dataset.idx+1)%s.length;s.forEach((el,k)=>el.style.display=k===i?'block':'none');w.dataset.idx=i;w.querySelector('.carousel-count').textContent=(i+1)+' / '+s.length;})(this)" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:rgba(0,0,0,0.6);color:#fff;border:none;border-radius:50%;width:32px;height:32px;cursor:pointer;">›</button>
+          <span class="carousel-count" style="position:absolute;bottom:10px;right:10px;background:rgba(0,0,0,0.65);color:#fff;padding:2px 8px;border-radius:12px;font-size:0.75rem;">1 / ${v.gallery.length}</span>
+        </div>`;
+    } else {
+      mediaEl = isImage
+        ? `<img src="${v.url}" alt="${escapeHtml(v.title || v.filename)}" onerror="this.closest('.video-card')?.remove()" style="width:100%;aspect-ratio:9/16;object-fit:cover;background:#000;" />`
+        : `<video src="${v.url}" ${v.thumbnail_url ? `poster="${v.thumbnail_url}"` : ""} controls playsinline></video>`;
+    }
     card.innerHTML = `
-      <video src="${v.url}" ${v.thumbnail_url ? `poster="${v.thumbnail_url}"` : ""} controls playsinline></video>
+      ${mediaEl}
       <div class="video-meta">
         ${hookBadge}
         <h4>${escapeHtml(v.title || v.filename)}</h4>
         <p>${escapeHtml(v.caption || "")}</p>
         <div class="hashtags">${escapeHtml(v.hashtags || "")}</div>
-        <a class="btn-download" href="${v.url}" download="${v.filename}">Download Video</a>
-        ${thumbBtn}
+        <a class="btn-download" href="${v.url}" download="${v.filename}">${isImage ? "Download Foto" : "Download Video"}</a>
+        ${isShopeeThreads ? threadsBtn : `${thumbBtn}
         ${ytBtn}
         ${ttBtn}
         ${v.ig_uploaded
@@ -665,7 +720,7 @@ function renderResults(videos, jobId) {
                </select>
                <button type="button" class="btn-download ig-upload-btn" style="flex:1;margin-top:0;background:linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888);color:#fff;border:none;cursor:pointer;">Upload ke Instagram</button>
              </div>` : "")}
-        ${regenBtns}
+        ${regenBtns}`}
       </div>
     `;
     resultsGridEl.appendChild(card);
@@ -745,6 +800,8 @@ function formatBytes(bytes) {
 }
 
 async function showHistory() {
+  document.getElementById("shopee-sheet-panel")?.remove();
+  document.getElementById("shopee-history-panel")?.remove();
   localStorage.setItem("vidforge_last_view", "history");
   workspaceEl.classList.add("hidden");
   resultsSectionEl.classList.add("hidden");
@@ -941,6 +998,8 @@ async function uploadTikTok(jobId, filename, btn) {
 }
 
 async function showAnalytics() {
+  document.getElementById("shopee-sheet-panel")?.remove();
+  document.getElementById("shopee-history-panel")?.remove();
   localStorage.setItem("vidforge_last_view", "analytics");
   workspaceEl.classList.add("hidden");
   resultsSectionEl.classList.add("hidden");
@@ -1089,6 +1148,8 @@ async function loadTikTokAnalytics() {
 }
 
 async function showSchedule() {
+  document.getElementById("shopee-sheet-panel")?.remove();
+  document.getElementById("shopee-history-panel")?.remove();
   localStorage.setItem("vidforge_last_view", "schedule");
   workspaceEl.classList.add("hidden");
   resultsSectionEl.classList.add("hidden");
@@ -1612,3 +1673,241 @@ document.querySelector(".sidebar")?.addEventListener("click", (e) => {
 init();
 syncQueueFromServer();
 loadMonitorNotifications(false);
+
+window.uploadThreads = async function (jobId, filename, btn) {
+  const row = btn.closest("div");
+  const meta = btn.closest(".video-meta");
+  const account = row?.querySelector(".threads-account")?.value || "Valeriexxin";
+  const caption = meta?.querySelector(".threads-caption-edit")?.value;
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Uploading...";
+  try {
+    const res = await fetch("/api/threads/upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ job_id: jobId, filename, account, caption }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Upload gagal");
+    btn.outerHTML = `<span class="btn-download" style="flex:1;margin-top:0;background:#16a34a;color:#fff;text-align:center;">✓ Uploaded (${escapeHtml(account)})</span>`;
+  } catch (err) {
+    alert("Threads upload gagal: " + err.message);
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
+};
+
+function renderShopeeSheetPanel(moduleId) {
+  document.getElementById("shopee-history-panel")?.remove();
+  const existing = document.getElementById("shopee-sheet-panel");
+  if (existing) existing.remove();
+
+  if (moduleId !== "shopee_threads") {
+    workspaceEl.classList.remove("hidden");
+    workspaceEl.style.removeProperty("grid-template-columns");
+    if (moduleFormEl) moduleFormEl.classList.remove("hidden");
+    if (resultsSectionEl) {
+      resultsSectionEl.classList.remove("hidden");
+      resultsSectionEl.style.display = "";
+      resultsSectionEl.style.gridColumn = "";
+  resultsSectionEl.classList.remove("hidden");
+  resultsSectionEl.style.removeProperty("display");
+      resultsSectionEl.style.maxHeight = "";
+      resultsSectionEl.style.overflowY = "";
+    }
+    return;
+  }
+
+  workspaceEl.classList.remove("hidden");
+  workspaceEl.style.removeProperty("grid-template-columns");
+  if (moduleFormEl) moduleFormEl.classList.remove("hidden");
+  if (resultsSectionEl) {
+    resultsSectionEl.classList.remove("hidden");
+    resultsSectionEl.style.setProperty("display", "block", "important");
+    resultsSectionEl.style.gridColumn = "1 / -1";
+    resultsSectionEl.style.maxHeight = "calc(100vh - 370px)";
+    resultsSectionEl.style.minHeight = "220px";
+    resultsSectionEl.style.overflowY = "auto";
+    if (typeof renderJobs === "function") renderJobs();
+  }
+
+  const panel = document.createElement("div");
+  panel.id = "shopee-sheet-panel";
+  panel.className = "panel";
+  panel.style.cssText = "width:100%;height:100%;min-height:360px;max-height:420px;padding:16px;display:flex;flex-direction:column;";
+  workspaceEl.parentElement.insertBefore(panel, resultsSectionEl);
+
+  panel.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-shrink:0;">
+      <strong style="font-size:0.95rem;">Produk Baru <span id="shopee-new-count" style="color:var(--muted);font-weight:400;font-size:0.82rem;"></span></strong>
+      <button type="button" id="shopee-batch-btn" class="btn-download" style="margin:0;padding:5px 12px;font-size:0.78rem;font-weight:600;cursor:pointer;">Proses Semua</button>
+    </div>
+    <div id="shopee-sheet-grid" style="width:100%;display:flex;flex-direction:column;gap:8px;overflow-y:auto;padding-right:4px;">
+      <div style="color:var(--muted);font-size:0.85rem;">Memuat daftar produk...</div>
+    </div>
+  `;
+  loadShopeeSheetItems();
+}
+
+async function loadShopeeSheetItems() {
+  const grid = document.getElementById("shopee-sheet-grid");
+  if (!grid) return;
+  grid.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;">Memuat daftar produk...</div>`;
+  try {
+    const res = await fetch("/api/shopee-threads/sheet");
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Gagal memuat sheet");
+    const items = (data.items || []).filter(
+      (item) => (item.status_product || "").trim().toLowerCase() === "new"
+    );
+    const countEl = document.getElementById("shopee-new-count");
+    if (countEl) countEl.textContent = `(${items.length})`;
+    if (!items.length) {
+      grid.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;">Tidak ada produk dengan status "new" di sheet.</div>`;
+      return;
+    }
+    grid.innerHTML = "";
+    items.forEach((item) => {
+      const card = document.createElement("div");
+      card.className = "job-card";
+      card.style.cssText = "background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;";
+      const metaBadges = [
+        item.price ? `<span class="badge" style="font-size:0.68rem;opacity:0.85;">${escapeHtml(item.price)}</span>` : "",
+        item.status_product ? `<span class="badge" style="font-size:0.68rem;opacity:0.85;">${escapeHtml(item.status_product)}</span>` : "",
+        item.topic_tag ? `<span class="badge" style="font-size:0.68rem;opacity:0.85;">${escapeHtml(item.topic_tag)}</span>` : "",
+        item.post_count ? `<span class="badge" style="font-size:0.68rem;opacity:0.75;">${escapeHtml(item.post_count)}x</span>` : "",
+      ].filter(Boolean).join(" ");
+      card.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:4px;min-width:0;flex:1;">
+          <div style="font-size:0.82rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.product_name || item.url)}</div>
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;">${metaBadges}</div>
+        </div>
+        <button type="button" class="btn-download sheet-gen-btn" style="margin:0;padding:4px 10px;font-size:0.76rem;font-weight:600;cursor:pointer;flex-shrink:0;">Proses</button>
+      `;
+      card.querySelector(".sheet-gen-btn").onclick = () => {
+        const urlInput = moduleFormEl.elements["shopee_url"];
+        const noteInput = moduleFormEl.elements["custom_note"];
+        if (urlInput) urlInput.value = item.url || "";
+        if (noteInput) noteInput.value = item.description || "";
+        moduleFormEl.requestSubmit();
+      };
+      grid.appendChild(card);
+    });
+    const batchBtn = document.getElementById("shopee-batch-btn");
+    if (batchBtn) {
+      batchBtn.onclick = async () => {
+        const btns = Array.from(grid.querySelectorAll(".sheet-gen-btn"));
+        batchBtn.disabled = true;
+        batchBtn.textContent = `Memproses (${btns.length})...`;
+        for (const b of btns) {
+          b.click();
+          await new Promise((r) => setTimeout(r, 400));
+        }
+        batchBtn.disabled = false;
+        batchBtn.textContent = "Proses Semua";
+      };
+    }
+  } catch (err) {
+    grid.innerHTML = `<div style="color:#ef4444;font-size:0.85rem;">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function showShopeeHistory() {
+  localStorage.setItem("vidforge_last_view", "shopee_history");
+  document.querySelectorAll(".module-btn").forEach((b) => b.classList.remove("active"));
+  document.getElementById("nav-shopee-history")?.classList.add("active");
+  workspaceEl.classList.add("hidden");
+  if (resultsSectionEl) {
+    resultsSectionEl.classList.add("hidden");
+    resultsSectionEl.style.display = "none";
+  }
+  historySectionEl.classList.add("hidden");
+  analyticsSectionEl.classList.add("hidden");
+  scheduleSectionEl.classList.add("hidden");
+  jobDetailSectionEl.classList.add("hidden");
+  document.getElementById("monitor-settings-section")?.classList.add("hidden");
+  document.getElementById("channel-detail-section")?.classList.add("hidden");
+  document.getElementById("shopee-sheet-panel")?.remove();
+
+  let panel = document.getElementById("shopee-history-panel");
+  if (!panel) {
+    panel = document.createElement("div");
+    panel.id = "shopee-history-panel";
+    panel.className = "panel";
+    panel.style.cssText = "grid-column:1 / -1;width:100%;height:calc(100vh - 48px);padding:18px;display:flex;flex-direction:column;gap:12px;";
+    workspaceEl.parentElement.appendChild(panel);
+  }
+  panel.classList.remove("hidden");
+  panel.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0;">
+      <strong style="font-size:1rem;">History Threads (Sudah Ter-post)</strong>
+    </div>
+    <div id="shopee-history-list" style="display:flex;flex-direction:column;gap:8px;flex:1;overflow-y:auto;padding-right:4px;">
+      <div style="color:var(--muted);font-size:0.85rem;">Memuat history...</div>
+    </div>
+  `;
+
+  const listEl = document.getElementById("shopee-history-list");
+  try {
+    const res = await fetch("/api/shopee-threads/sheet");
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Gagal memuat sheet");
+    const items = (data.items || []).filter(
+      (item) => (item.status_product || "").trim().toLowerCase() === "no"
+    );
+    if (!items.length) {
+      listEl.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;">Belum ada produk dengan status "no".</div>`;
+      return;
+    }
+    listEl.innerHTML = "";
+    items.forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "job-card";
+      row.style.cssText = "background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;";
+      const metaParts = [
+        item.price ? `<span class="badge" style="font-size:0.7rem;opacity:0.85;">${escapeHtml(item.price)}</span>` : "",
+        item.account ? `<span class="badge" style="font-size:0.7rem;opacity:0.85;">${escapeHtml(item.account)}</span>` : "",
+        item.post_count ? `<span class="badge" style="font-size:0.7rem;opacity:0.85;">${escapeHtml(item.post_count)}x posted</span>` : "",
+        item.topic_tag ? `<span class="badge" style="font-size:0.7rem;opacity:0.85;">${escapeHtml(item.topic_tag)}</span>` : "",
+        item.id ? `<span style="font-size:0.72rem;color:var(--muted);">ID: ${escapeHtml(item.id)}</span>` : "",
+      ].filter(Boolean).join(" ");
+      row.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:4px;min-width:0;flex:1;">
+          <div style="font-size:0.86rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.product_name || item.url)}</div>
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">${metaParts}</div>
+        </div>
+        <button type="button" class="btn-download repost-btn" style="margin:0;padding:6px 14px;font-size:0.8rem;font-weight:600;cursor:pointer;flex-shrink:0;">Repost</button>
+      `;
+      row.querySelector(".repost-btn").onclick = async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = "Memulai...";
+        try {
+          const r = await fetch("/api/jobs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              module_id: "shopee_threads",
+              input_data: {
+                shopee_url: item.url || "",
+                custom_note: item.description || "",
+              },
+            }),
+          });
+          if (!r.ok) throw new Error("Gagal memulai repost");
+          panel.remove();
+          selectModule("shopee_threads");
+          if (typeof loadJobs === "function") loadJobs();
+        } catch (err) {
+          alert(err.message);
+          btn.disabled = false;
+          btn.textContent = "Repost";
+        }
+      };
+      listEl.appendChild(row);
+    });
+  } catch (err) {
+    listEl.innerHTML = `<div style="color:#ef4444;font-size:0.85rem;">${escapeHtml(err.message)}</div>`;
+  }
+}
