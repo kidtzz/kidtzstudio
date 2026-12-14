@@ -374,6 +374,36 @@ def get_affiliate_fb_stats() -> dict[str, Any]:
     return {"pages": results}
 
 
+@app.get("/api/affiliate/facebook/posts")
+def get_affiliate_fb_posts(page_name: str) -> dict[str, Any]:
+    from core.facebook_page_uploader import list_page_posts
+
+    try:
+        return {"posts": list_page_posts(page_name)}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.put("/api/affiliate/facebook/posts/{post_id}")
+def edit_affiliate_fb_post(post_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    from core.facebook_page_uploader import update_page_post
+
+    try:
+        return update_page_post(str(payload.get("page_name") or ""), post_id, str(payload.get("message") or ""))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.delete("/api/affiliate/facebook/posts/{post_id}")
+def remove_affiliate_fb_post(post_id: str, page_name: str) -> dict[str, Any]:
+    from core.facebook_page_uploader import delete_page_post
+
+    try:
+        return delete_page_post(page_name, post_id)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.get("/api/affiliate/instagram/stats")
 def get_affiliate_ig_stats() -> dict[str, Any]:
     import json as _json

@@ -409,6 +409,8 @@ function showAffiliateDashboard() {
         if (p.error) {
           card.innerHTML = `<strong>${escapeHtml(p.label)}</strong><div style="color:#ef4444;font-size:0.8rem;">${escapeHtml(p.error)}</div>`;
         } else {
+          card.style.cursor = "pointer";
+          card.title = "Klik untuk kelola postingan Page";
           card.innerHTML = `
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <strong style="font-size:0.95rem;">${escapeHtml(p.name || p.label)}</strong>
@@ -419,6 +421,7 @@ function showAffiliateDashboard() {
               <span><strong style="color:var(--text);">${p.fan_count ?? "-"}</strong> Likes</span>
             </div>
           `;
+          card.onclick = () => openFacebookPageManager(p.label, p.name || p.label);
         }
         fbGrid.appendChild(card);
       });
@@ -2193,3 +2196,81 @@ window.uploadAffiliateFB = async function (jobId, filename, btn) {
     btn.textContent = origText;
   }
 };
+
+async function openFacebookPageManager(pageKey, pageTitle) {
+  const panel = document.getElementById("affiliate-dashboard-panel");
+  if (!panel) return;
+  panel.innerHTML = `
+    <div style="display:flex;align-items:center;gap:12px;">
+      <button type="button" id="fb-mgr-back" class="btn-icon" style="padding:6px 12px;cursor:pointer;">← Kembali</button>
+      <strong style="font-size:1rem;">Manage Content: ${escapeHtml(pageTitle)}</strong>
+    </div>
+    <div id="fb-mgr-list" style="display:flex;flex-direction:column;gap:10px;max-height:70vh;overflow-y:auto;">
+      <div style="color:var(--muted);font-size:0.85rem;">Memuat postingan...</div>
+    </div>
+  `;
+  document.getElementById("fb-mgr-back").onclick = showAffiliateDashboard;
+
+  const listEl = document.getElementById("fb-mgr-list");
+  try {
+    const res = await fetch(`/api/affiliate/facebook/posts?page_name=${encodeURIComponent(pageKey)}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Gagal memuat postingan");
+    const posts = data.posts || [];
+    if (!posts.length) {
+      listEl.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;">Belum ada postingan di Page ini.</div>`;
+      return;
+    }
+    listEl.innerHTML = "";
+    posts.forEach((post) => {
+      const row = document.createElement("div");
+      row.className = "job-card";
+      row.style.cssText = "background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;";
+      const thumb = post.full_picture ? `<img src="${escapeHtml(post.full_picture)}" style="width:56px;height:56px;object-fit:cover;border-radius:8px;flex-shrink:0;" />` : "";
+      row.innerHTML = `
+        <div style="display:flex;gap:10px;min-width:0;flex:1;">
+          ${thumb}
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">${escapeHtml(String(post.created_time || "").slice(0, 10))}</div>
+            <div class="fb-post-msg" style="font-size:0.85rem;white-space:pre-wrap;word-break:break-word;">${escapeHtml(post.message || "(Tanpa caption)")}</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          <button type="button" class="btn-icon fb-edit-btn" style="padding:5px 10px;font-size:0.78rem;cursor:pointer;">Edit</button>
+          <button type="button" class="btn-icon fb-del-btn" style="padding:5px 10px;font-size:0.78rem;cursor:pointer;color:#fca5a5;border-color:rgba(239,68,68,0.4);">Hapus</button>
+        </div>
+      `;
+      row.querySelector(".fb-edit-btn").onclick = async () => {
+        const nextMsg = prompt("Edit caption postingan:", post.message || "");
+        if (nextMsg === null) return;
+        try {
+          const r = await fetch(`/api/affiliate/facebook/posts/${encodeURIComponent(post.id)}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ page_name: pageKey, message: nextMsg }),
+          });
+          const d = await r.json();
+          if (!r.ok) throw new Error(d.detail || "Gagal update");
+          post.message = nextMsg;
+          row.querySelector(".fb-post-msg").textContent = nextMsg || "(Tanpa caption)";
+        } catch (err) {
+          alert("Edit gagal: " + err.message);
+        }
+      };
+      row.querySelector(".fb-del-btn").onclick = async () => {
+        if (!confirm("Hapus postingan ini dari Facebook Page?")) return;
+        try {
+          const r = await fetch(`/api/affiliate/facebook/posts/${encodeURIComponent(post.id)}?page_name=${encodeURIComponent(pageKey)}`, { method: "DELETE" });
+          const d = await r.json();
+          if (!r.ok) throw new Error(d.detail || "Gagal hapus");
+          row.remove();
+        } catch (err) {
+          alert("Hapus gagal: " + err.message);
+        }
+      };
+      listEl.appendChild(row);
+    });
+  } catch (err) {
+    listEl.innerHTML = `<div style="color:#ef4444;font-size:0.85rem;">${escapeHtml(err.message)}</div>`;
+  }
+}

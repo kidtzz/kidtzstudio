@@ -95,3 +95,42 @@ def publish_to_facebook_page(
             pass
 
     return {"id": post_id, "page": page_name}
+
+
+def _request_json(url: str, method: str = "GET", data: dict[str, Any] | None = None) -> dict[str, Any]:
+    encoded = urllib.parse.urlencode(data).encode("utf-8") if data else None
+    req = urllib.request.Request(url, data=encoded, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Facebook API error ({e.code}): {body}") from e
+
+
+def list_page_posts(page_name: str, limit: int = 25) -> list[dict[str, Any]]:
+    page = _load_pages().get(page_name)
+    if not page:
+        raise ValueError(f"Facebook Page tidak dikenal: {page_name}")
+    pid, tok = page["page_id"], page["token"]
+    url = f"{GRAPH_BASE}/{pid}/posts?fields=id,message,created_time,full_picture,permalink_url&limit={limit}&access_token={tok}"
+    return _request_json(url, method="GET").get("data", [])
+
+
+def update_page_post(page_name: str, post_id: str, message: str) -> dict[str, Any]:
+    page = _load_pages().get(page_name)
+    if not page:
+        raise ValueError(f"Facebook Page tidak dikenal: {page_name}")
+    return _request_json(
+        f"{GRAPH_BASE}/{post_id}",
+        method="POST",
+        data={"message": message, "access_token": page["token"]},
+    )
+
+
+def delete_page_post(page_name: str, post_id: str) -> dict[str, Any]:
+    page = _load_pages().get(page_name)
+    if not page:
+        raise ValueError(f"Facebook Page tidak dikenal: {page_name}")
+    url = f"{GRAPH_BASE}/{post_id}?access_token={urllib.parse.quote(page['token'])}"
+    return _request_json(url, method="DELETE")
