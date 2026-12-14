@@ -231,7 +231,10 @@ async function init() {
     } else if (lastView === "schedule") {
       showSchedule();
     } else if (lastView === "shopee_history") {
+      renderTopTabs("affiliate", "history");
       showShopeeHistory();
+    } else if (lastView === "affiliate_dashboard") {
+      showAffiliateDashboard();
     } else if (lastView && lastView.startsWith("module:")) {
       const mid = lastView.slice(7);
       selectModule(modules.some((m) => m.id === mid) ? mid : modules[0].id);
@@ -245,35 +248,145 @@ async function init() {
 }
 
 function renderSidebar() {
-  const order = ["youtube_clips", "live_clipper", "shopee_threads"];
-  const visibleModules = modules.filter((m) => !["ai_animation", "affiliate_video"].includes(m.id));
-  visibleModules.sort((a, b) => {
-    const ia = order.indexOf(a.id);
-    const ib = order.indexOf(b.id);
-    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  ["nav-analytics", "nav-schedule"].forEach((id) => {
+    const el = document.getElementById(id)?.parentElement;
+    if (el) el.style.display = "none";
   });
+  moduleListEl.style.borderTop = "1px solid var(--border)";
+  moduleListEl.style.paddingTop = "12px";
   moduleListEl.innerHTML = "";
-  visibleModules.forEach((mod) => {
-    if (mod.id === "shopee_threads") {
-      const sep = document.createElement("div");
-      sep.style.cssText = "border-top:1px solid var(--border);margin:6px 0;";
-      moduleListEl.appendChild(sep);
-    }
+  const groups = [
+    { id: "clippers", label: "Clippers" },
+    { id: "affiliate", label: "Affiliate" },
+  ];
+  groups.forEach((g) => {
     const btn = document.createElement("button");
+    btn.id = `nav-group-${g.id}`;
     btn.className = "module-btn";
-    btn.textContent = mod.name;
-    btn.dataset.id = mod.id;
-    btn.onclick = () => selectModule(mod.id);
+    btn.textContent = g.label;
+    btn.onclick = () => {
+      if (g.id === "clippers") {
+        renderTopTabs("clippers", "dashboard");
+        showAnalytics();
+      } else {
+        renderTopTabs("affiliate", "dashboard");
+        showAffiliateDashboard();
+      }
+    };
     moduleListEl.appendChild(btn);
-    if (mod.id === "shopee_threads") {
-      const histBtn = document.createElement("button");
-      histBtn.id = "nav-shopee-history";
-      histBtn.className = "module-btn";
-      histBtn.textContent = "Shopee History";
-      histBtn.onclick = () => showShopeeHistory();
-      moduleListEl.appendChild(histBtn);
-    }
   });
+}
+
+function renderTopTabs(group, activeKey) {
+  document.querySelectorAll(".module-btn").forEach((b) => b.classList.remove("active"));
+  document.getElementById(`nav-group-${group}`)?.classList.add("active");
+
+  let bar = document.getElementById("top-tabs-bar");
+  if (!bar) {
+    workspaceEl.parentElement.style.alignContent = "start";
+    bar = document.createElement("div");
+    bar.id = "top-tabs-bar";
+    bar.style.cssText = "grid-column:1 / -1;width:100%;align-self:start;display:flex;align-items:center;gap:24px;border-bottom:1px solid var(--border);margin-bottom:4px;padding:0 4px;";
+    workspaceEl.parentElement.prepend(bar);
+  }
+
+  const tabs = group === "clippers"
+    ? [
+        { key: "dashboard", label: "Dashboard", action: () => { renderTopTabs("clippers", "dashboard"); showAnalytics(); } },
+        { key: "youtube_clips", label: "YouTube Clips", action: () => { renderTopTabs("clippers", "youtube_clips"); selectModule("youtube_clips"); } },
+        { key: "live_clipper", label: "Live Clippers", action: () => { renderTopTabs("clippers", "live_clipper"); selectModule("live_clipper"); } },
+        { key: "schedule", label: "Auto Schedule", action: () => { renderTopTabs("clippers", "schedule"); showSchedule(); } },
+        { key: "history", label: "Riwayat", action: () => { renderTopTabs("clippers", "history"); showHistory(); } },
+      ]
+    : [
+        { key: "dashboard", label: "Dashboard", action: () => { renderTopTabs("affiliate", "dashboard"); showAffiliateDashboard(); } },
+        { key: "content", label: "Content", action: () => { renderTopTabs("affiliate", "content"); selectModule("shopee_threads"); } },
+        { key: "history", label: "History", action: () => { renderTopTabs("affiliate", "history"); showShopeeHistory(); } },
+      ];
+
+  bar.innerHTML = "";
+  tabs.forEach((t) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    const isActive = t.key === activeKey;
+    btn.textContent = t.label;
+    btn.style.cssText = `background:none;border:none;border-bottom:2px solid ${isActive ? "var(--accent, #a3e635)" : "transparent"};color:${isActive ? "var(--text)" : "var(--muted)"};padding:10px 4px;font-size:0.88rem;font-weight:${isActive ? "600" : "500"};cursor:pointer;margin-bottom:-1px;`;
+    btn.onclick = t.action;
+    bar.appendChild(btn);
+  });
+}
+
+function showAffiliateDashboard() {
+  localStorage.setItem("vidforge_last_view", "affiliate_dashboard");
+  renderTopTabs("affiliate", "dashboard");
+  workspaceEl.classList.add("hidden");
+  historySectionEl.classList.add("hidden");
+  analyticsSectionEl.classList.add("hidden");
+  scheduleSectionEl.classList.add("hidden");
+  jobDetailSectionEl.classList.add("hidden");
+  document.getElementById("monitor-settings-section")?.classList.add("hidden");
+  document.getElementById("channel-detail-section")?.classList.add("hidden");
+  document.getElementById("shopee-sheet-panel")?.remove();
+  document.getElementById("shopee-history-panel")?.remove();
+  if (resultsSectionEl) {
+    resultsSectionEl.classList.add("hidden");
+    resultsSectionEl.style.display = "none";
+  }
+
+  let panel = document.getElementById("affiliate-dashboard-panel");
+  if (!panel) {
+    panel = document.createElement("div");
+    panel.id = "affiliate-dashboard-panel";
+    panel.className = "panel";
+    panel.style.cssText = "grid-column:1 / -1;width:100%;padding:28px;text-align:center;color:var(--muted);";
+    workspaceEl.parentElement.appendChild(panel);
+  }
+  panel.classList.remove("hidden");
+  panel.style.cssText = "grid-column:1 / -1;width:100%;padding:20px;display:flex;flex-direction:column;gap:14px;";
+  panel.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;">
+      <strong style="font-size:1rem;">Monitoring Akun Instagram (Affiliate)</strong>
+    </div>
+    <div id="affiliate-ig-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;">
+      <div style="color:var(--muted);font-size:0.85rem;">Memuat data Instagram...</div>
+    </div>
+  `;
+  (async () => {
+    const grid = document.getElementById("affiliate-ig-grid");
+    if (!grid) return;
+    try {
+      const res = await fetch("/api/affiliate/instagram/stats");
+      const data = await res.json();
+      const accs = data.accounts || [];
+      if (!accs.length) {
+        grid.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;">Belum ada akun Instagram terdaftar.</div>`;
+        return;
+      }
+      grid.innerHTML = "";
+      accs.forEach((a) => {
+        const card = document.createElement("div");
+        card.style.cssText = "background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;";
+        if (a.error) {
+          card.innerHTML = `<strong>${escapeHtml(a.label)}</strong><div style="color:#ef4444;font-size:0.8rem;">${escapeHtml(a.error)}</div>`;
+        } else {
+          card.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:0.95rem;">@${escapeHtml(a.username || a.label)}</strong>
+              <span class="badge" style="font-size:0.7rem;">IG</span>
+            </div>
+            <div style="display:flex;gap:14px;font-size:0.82rem;color:var(--muted);">
+              <span><strong style="color:var(--text);">${a.followers_count ?? "-"}</strong> Followers</span>
+              <span><strong style="color:var(--text);">${a.follows_count ?? "-"}</strong> Following</span>
+              <span><strong style="color:var(--text);">${a.media_count ?? "-"}</strong> Posts</span>
+            </div>
+          `;
+        }
+        grid.appendChild(card);
+      });
+    } catch (err) {
+      grid.innerHTML = `<div style="color:#ef4444;font-size:0.85rem;">${escapeHtml(err.message)}</div>`;
+    }
+  })();
 }
 
 function saveCurrentDraft() {
@@ -288,6 +401,9 @@ function saveCurrentDraft() {
 }
 
 function selectModule(moduleId) {
+  document.getElementById("affiliate-dashboard-panel")?.remove();
+  if (moduleId === "shopee_threads") renderTopTabs("affiliate", "content");
+  else renderTopTabs("clippers", moduleId);
   saveCurrentDraft();
   localStorage.setItem("vidforge_last_view", `module:${moduleId}`);
   resultsSectionEl.style.gridColumn = "";
@@ -670,7 +786,16 @@ function renderResults(videos, jobId) {
                  <option value="cheriexlim" ${v.account === "cheriexlim" ? "selected" : ""}>cheriexlim</option>
                </select>
                <button type="button" class="btn-download" style="flex:1;margin-top:0;background:#111;color:#fff;border:1px solid var(--border);cursor:pointer;" onclick="uploadThreads('${jid}', '${escapeHtml(v.filename)}', this)">Upload ke Threads</button>
-             </div>`
+             </div>
+             ${v.ig_uploaded
+               ? `<span class="btn-download" style="background:#16a34a;color:#fff;margin-top:4px;">✓ Uploaded to Instagram</span>`
+               : `<div style="display:flex;gap:6px;margin-top:4px;">
+                    <select class="aff-ig-account" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:0.82rem;">
+                      <option value="Valeriexxin">cheriexlim</option>
+                      <option value="Keiraxkit">keiraxkit</option>
+                    </select>
+                    <button type="button" class="btn-download" style="flex:1;margin-top:0;background:linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888);color:#fff;border:none;cursor:pointer;" onclick="uploadAffiliateIG('${jid}', '${escapeHtml(v.filename)}', this)">Upload ke Instagram</button>
+                  </div>`}`
           : "");
     const hookBadge = v.hook_score
       ? `<span class="badge" style="align-self:flex-start;">Hook ${escapeHtml(v.hook_score)}/10</span>`
@@ -800,6 +925,8 @@ function formatBytes(bytes) {
 }
 
 async function showHistory() {
+  document.getElementById("affiliate-dashboard-panel")?.remove();
+  renderTopTabs("clippers", "history");
   document.getElementById("shopee-sheet-panel")?.remove();
   document.getElementById("shopee-history-panel")?.remove();
   localStorage.setItem("vidforge_last_view", "history");
@@ -998,6 +1125,8 @@ async function uploadTikTok(jobId, filename, btn) {
 }
 
 async function showAnalytics() {
+  document.getElementById("affiliate-dashboard-panel")?.remove();
+  renderTopTabs("clippers", "dashboard");
   document.getElementById("shopee-sheet-panel")?.remove();
   document.getElementById("shopee-history-panel")?.remove();
   localStorage.setItem("vidforge_last_view", "analytics");
@@ -1148,6 +1277,8 @@ async function loadTikTokAnalytics() {
 }
 
 async function showSchedule() {
+  document.getElementById("affiliate-dashboard-panel")?.remove();
+  renderTopTabs("clippers", "schedule");
   document.getElementById("shopee-sheet-panel")?.remove();
   document.getElementById("shopee-history-panel")?.remove();
   localStorage.setItem("vidforge_last_view", "schedule");
@@ -1424,6 +1555,16 @@ window.openChannelNotifs = function (channelName) {
     listEl.innerHTML = '<p class="muted" style="margin:0;">Belum ada video baru atau live dari channel ini.</p>';
     return;
   }
+  const processedUrls = new Set();
+  const processedIds = new Set();
+  (typeof jobs !== "undefined" ? jobs : []).forEach((j) => {
+    const u = j.input_data?.url || j.input_data?.youtube_url || "";
+    if (!u) return;
+    processedUrls.add(u);
+    const m = u.match(/(?:v=|youtu\.be\/|\/live\/|\/shorts\/)([A-Za-z0-9_-]{11})/);
+    if (m) processedIds.add(m[1]);
+  });
+
   listEl.innerHTML = "";
   items.forEach((n) => {
     const row = document.createElement("div");
@@ -1432,12 +1573,17 @@ window.openChannelNotifs = function (channelName) {
     const isLive = n.type === "live";
     const isStream = n.type === "stream";
     const isRecent = isWithin7Days(n.created_at);
+    const isProcessed = processedUrls.has(n.url) || (n.video_id && processedIds.has(n.video_id));
     const typeLabel = isLive ? "● LIVE" : isStream ? "STREAM" : (isRecent ? "VIDEO TERBARU" : "VIDEO");
     const pillClass = isLive ? "live-badge" : isStream ? "stream-badge" : (isRecent ? "done" : "");
+    const doneBadge = isProcessed
+      ? `<span class="pill done" style="background:#16a34a;color:#fff;">✓ Sudah Diproses</span>`
+      : `<span class="pill" style="opacity:0.65;">Belum Diproses</span>`;
     row.innerHTML = `
       <div style="flex:1;min-width:220px;">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap;">
           <span class="pill ${pillClass}">${typeLabel}</span>
+          ${doneBadge}
           <span class="muted" style="font-size:0.75rem;">${escapeHtml(String(n.created_at || "").slice(0, 10))}</span>
         </div>
         <div style="font-size:0.88rem;">${escapeHtml(n.title)}</div>
@@ -1911,3 +2057,35 @@ async function showShopeeHistory() {
     listEl.innerHTML = `<div style="color:#ef4444;font-size:0.85rem;">${escapeHtml(err.message)}</div>`;
   }
 }
+
+window.uploadAffiliateIG = async function (jobId, filename, btn) {
+  const row = btn.closest("div");
+  const meta = btn.closest(".video-meta");
+  const account = row?.querySelector(".aff-ig-account")?.value || "Valeriexxin";
+  const caption = meta?.querySelector(".threads-caption-edit")?.value;
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Uploading...";
+  try {
+    const res = await fetch("/api/affiliate/instagram/upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ job_id: jobId, filename, account, caption }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Upload gagal");
+    btn.outerHTML = `<span class="btn-download" style="flex:1;margin-top:0;background:#16a34a;color:#fff;text-align:center;">✓ Uploaded to IG</span>`;
+  } catch (err) {
+    let errBox = meta?.querySelector(".ig-err-box");
+    if (!errBox && meta) {
+      errBox = document.createElement("div");
+      errBox.className = "ig-err-box";
+      errBox.style.cssText = "margin-top:6px;padding:8px;border-radius:6px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.35);color:#fca5a5;font-size:0.75rem;word-break:break-word;user-select:text;";
+      meta.appendChild(errBox);
+    }
+    if (errBox) errBox.textContent = "Instagram upload gagal: " + err.message;
+    else alert("Instagram upload gagal: " + err.message);
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
+};

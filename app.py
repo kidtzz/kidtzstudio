@@ -351,6 +351,64 @@ class ThreadsUploadRequest(BaseModel):
     caption: str | None = None
 
 
+@app.get("/api/affiliate/instagram/stats")
+def get_affiliate_ig_stats() -> dict[str, Any]:
+    import json as _json
+    import urllib.request as _req
+
+    ig_file = CREDENTIALS_DIR / "instagram_accounts.json"
+    if not ig_file.exists():
+        return {"accounts": []}
+    accounts = _json.loads(ig_file.read_text(encoding="utf-8"))
+    results = []
+    for label, info in accounts.items():
+        uid = info.get("user_id", "")
+        tok = info.get("token", "")
+        try:
+            url = (
+                f"https://graph.facebook.com/v21.0/{uid}"
+                f"?fields=id,username,followers_count,follows_count,media_count"
+                f"&access_token={tok}"
+            )
+            with _req.urlopen(url, timeout=15) as resp:
+                data = _json.loads(resp.read().decode("utf-8"))
+            results.append({"label": label, **data})
+        except Exception as exc:
+            results.append({"label": label, "id": uid, "error": str(exc)})
+    return {"accounts": results}
+
+
+@app.post("/api/affiliate/instagram/upload")
+def upload_affiliate_instagram(payload: ThreadsUploadRequest) -> dict[str, Any]:
+    import os
+    from core.ig_graph_uploader import publish_to_instagram
+
+    job = job_queue.get(payload.job_id)
+    if not job or not job.result or not isinstance(job.result.get("videos"), list):
+        raise HTTPException(status_code=404, detail="Job atau hasil tidak ditemukan.")
+
+    target_item = next((v for v in job.result["videos"] if v.get("filename") == payload.filename), None)
+    if not target_item:
+        raise HTTPException(status_code=404, detail="Item hasil tidak ditemukan.")
+
+    caption = (payload.caption if payload.caption is not None else (target_item.get("caption") or target_item.get("title") or "")).strip()
+    media_urls = target_item.get("source_gallery") or target_item.get("gallery") or [target_item.get("url")]
+    public_base_url = os.environ.get("PUBLIC_BASE_URL", "https://wife-reason-anchor.ngrok-free.dev").strip()
+
+    try:
+        res = publish_to_instagram(
+            account=payload.account,
+            caption=caption,
+            media_urls=media_urls,
+            public_base_url=public_base_url,
+        )
+        target_item["ig_uploaded"] = True
+        job._persist()
+        return res
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.get("/api/shopee-threads/sheet")
 def get_shopee_threads_sheet(
     sheet_url: str = "https://docs.google.com/spreadsheets/d/1WbvHvJG-LkvdPYLgM8Db5OBIR2ro-_ucQwjbFP62V3A/edit?usp=sharing",

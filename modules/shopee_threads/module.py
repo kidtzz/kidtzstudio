@@ -47,7 +47,7 @@ def _scrape_shopee_media(url: str, chrome_profile: str = "") -> dict[str, Any]:
             context = p.chromium.launch_persistent_context(
                 user_data_dir=chrome_profile,
                 channel="chrome",
-                headless=True,
+                headless=False,
                 user_agent=ua,
                 args=launch_args,
             )
@@ -199,7 +199,8 @@ def _build_caption_and_community(title: str, custom_note: str) -> tuple[str, str
 
 def run(input_data: dict[str, Any], job: Job) -> dict[str, Any]:
     shopee_url = str(input_data.get("shopee_url") or "").strip()
-    chrome_profile = str(input_data.get("chrome_profile") or "").strip()
+    default_profile = str(Path(__file__).resolve().parent.parent.parent / "data" / "shopee_chrome_profile")
+    chrome_profile = str(input_data.get("chrome_profile") or default_profile).strip()
     custom_note = str(input_data.get("custom_note") or "").strip()
 
     if not shopee_url:
@@ -227,6 +228,7 @@ def run(input_data: dict[str, Any], job: Job) -> dict[str, Any]:
                 {
                     "filename": out_video.name,
                     "url": f"/outputs/{job.id}/{out_video.name}",
+                    "source_url": video_url,
                     "title": title,
                     "caption": caption,
                     "hashtags": f"Community: {community}" if community else "",
@@ -246,6 +248,7 @@ def run(input_data: dict[str, Any], job: Job) -> dict[str, Any]:
                 {
                     "filename": img_path.name,
                     "url": f"/outputs/{job.id}/{img_path.name}",
+                    "source_url": img_url,
                     "title": title,
                     "caption": caption,
                     "hashtags": f"Community: {community}" if community else "",
@@ -258,8 +261,10 @@ def run(input_data: dict[str, Any], job: Job) -> dict[str, Any]:
         raise RuntimeError("Gagal mengunduh foto maupun video produk.")
 
     gallery = [r["url"] for r in results]
+    source_gallery = [r["source_url"] for r in results if r.get("source_url")]
     first = results[0]
     first["gallery"] = gallery
+    first["source_gallery"] = source_gallery
     first["shopee_url"] = shopee_url
 
     job.update(100, "Selesai!")

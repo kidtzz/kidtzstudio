@@ -1,0 +1,79 @@
+====================================================================
+ANALISA, SARAN & SOP AUTOMATION SHOPEE AFFILIATE (KIDTZSTUDIO)
+Tujuan Utama: FYP / Jangkauan Organik Maksimal & Ramai Pembeli
+====================================================================
+
+1. ANALISA PLATFORM & STRATEGI
+--------------------------------------------------------------------
+A. Threads (Mesin Utama - Organik Cepat)
+   - Kelebihan: Akun baru tetap bisa tembus FYP/ramai lewat Topic/Community.
+   - Pola yang bekerja:
+     * Caption santai seperti cerita/review jujur manusia asli (tidak kaku/jualan).
+     * Tanpa link di caption utama; link Shopee ditaruh di komentar pertama
+       ("bisa check disini + link") agar jangkauan tidak diturunkan algoritma.
+     * Gunakan topic_tag yang relevan agar masuk ke komunitas yang tepat.
+
+B. Facebook Page (Jalur Kedua - Audiens Luas & Daya Beli Tinggi)
+   - Catatan penting: FB Mode Profesional (FB Pro) adalah profil pribadi
+     (tidak punya API resmi). Untuk otomasi stabil, gunakan Facebook Page.
+   - Strategi: 1 Page = 1 Niche (misal: Outfit Wanita, Perlengkapan Rumah).
+   - Cara kerja sama dengan Threads: upload foto/video + caption bersih,
+     lalu auto-comment link Shopee di komentar pertama.
+   - Bisa diaktifkan cross-posting ke Instagram secara gratis lewat Meta
+     Business Suite.
+
+C. Meta Ads (Berbayar - Hanya untuk Scale-up Produk Winning)
+   - Jangan pakai Meta Ads untuk produk yang belum teruji (risiko rugi
+     karena biaya tetap jalan per tayangan/klik, belum tentu ada yang beli).
+   - Gunakan Meta Ads HANYA untuk produk yang sudah terbukti ramai klik
+     & laku secara organik di Threads/FB, dan komisinya cukup menutup CPC.
+
+
+2. SOP HARIAN (WORKFLOW DI KIDTZSTUDIO)
+--------------------------------------------------------------------
+Langkah 1: Riset & Input Produk ke Google Sheets
+   - Pilih produk dengan komisi menarik, rating bagus, dan foto/video jelas.
+   - Masukkan ke Google Sheets (url, product_name, price, account,
+     topic_tag, status_product = "new").
+
+Langkah 2: Generate Konten di Modul "Shopee Content"
+   - Buka menu Shopee Content -> produk berstatus "new" otomatis muncul.
+   - Klik "Proses" (atau "Proses Semua") untuk mengambil foto/video produk
+     dan membuat caption review natural oleh AI.
+   - Cek & edit ringan caption bila perlu agar makin terasa manusiawi.
+
+Langkah 3: Upload & Distribusi
+   - Pilih akun Threads yang sesuai niche -> klik "Upload ke Threads".
+   - Sistem otomatis:
+     1) Upload foto/video/carousel + caption bersih + topic_tag.
+     2) Auto-reply link Shopee di komentar pertama.
+     3) Update Google Sheets: id, post_count (+1), tag (posted_Nx),
+        dan status_product berubah menjadi "no".
+
+Langkah 4: Repost Produk Potensial (Menu "Shopee History")
+   - Buka menu Shopee History untuk melihat produk yang sudah ter-post.
+   - Untuk produk yang performanya bagus, klik "Repost" secara berkala
+     (misal 3-7 hari kemudian) -> AI otomatis membuat sudut pandang &
+     caption baru dengan link yang sama.
+
+
+3. TIPS AGAR FYP & RAMAI YANG BELI
+--------------------------------------------------------------------
+- Fokus ke "Solusi & Pengalaman", bukan spesifikasi kaku dari toko.
+- Gunakan media asli yang jelas (jika ada video produk, video otomatis
+  jadi slide pertama carousel).
+- Beri jeda antar upload (jangan spam puluhan post sekaligus dalam 1 jam).
+- Jaga konsistensi niche per akun/Page agar algoritma mudah mengenali
+  target pembeli.
+
+
+4. RENCANA IMPLEMENTASI TEKNIS SELANJUTNYA
+--------------------------------------------------------------------
+[ ] Integrasi Facebook Page (core/facebook_uploader.py):
+    - Upload foto/video + caption ke FB Page via Meta Graph API.
+    - Auto-comment link Shopee di komentar pertama.
+    - Tambah tombol "Upload ke Facebook" / "Upload ke Semua" di hasil
+      Shopee Content.
+[ ] Tracking Performa:
+    - Pantau produk mana yang paling banyak klik/closing di Shopee
+      Affiliate untuk diprioritaskan Repost di Shopee History.
