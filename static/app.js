@@ -345,10 +345,15 @@ function showAffiliateDashboard() {
   panel.style.cssText = "grid-column:1 / -1;width:100%;padding:20px;display:flex;flex-direction:column;gap:14px;";
   panel.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;">
-      <strong style="font-size:1rem;">Monitoring Akun Instagram (Affiliate)</strong>
+      <strong style="font-size:1rem;">Monitoring Akun Affiliate</strong>
     </div>
+    <div style="font-size:0.82rem;color:var(--muted);font-weight:600;">Instagram</div>
     <div id="affiliate-ig-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;">
       <div style="color:var(--muted);font-size:0.85rem;">Memuat data Instagram...</div>
+    </div>
+    <div style="font-size:0.82rem;color:var(--muted);font-weight:600;margin-top:6px;">Facebook Page</div>
+    <div id="affiliate-fb-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;">
+      <div style="color:var(--muted);font-size:0.85rem;">Memuat data Facebook Page...</div>
     </div>
   `;
   (async () => {
@@ -385,6 +390,40 @@ function showAffiliateDashboard() {
       });
     } catch (err) {
       grid.innerHTML = `<div style="color:#ef4444;font-size:0.85rem;">${escapeHtml(err.message)}</div>`;
+    }
+
+    const fbGrid = document.getElementById("affiliate-fb-grid");
+    if (!fbGrid) return;
+    try {
+      const fbRes = await fetch("/api/affiliate/facebook/stats");
+      const fbData = await fbRes.json();
+      const pages = fbData.pages || [];
+      if (!pages.length) {
+        fbGrid.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;">Belum ada Facebook Page terdaftar.</div>`;
+        return;
+      }
+      fbGrid.innerHTML = "";
+      pages.forEach((p) => {
+        const card = document.createElement("div");
+        card.style.cssText = "background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;";
+        if (p.error) {
+          card.innerHTML = `<strong>${escapeHtml(p.label)}</strong><div style="color:#ef4444;font-size:0.8rem;">${escapeHtml(p.error)}</div>`;
+        } else {
+          card.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:0.95rem;">${escapeHtml(p.name || p.label)}</strong>
+              <span class="badge" style="font-size:0.7rem;background:#1877f2;color:#fff;">FB</span>
+            </div>
+            <div style="display:flex;gap:14px;font-size:0.82rem;color:var(--muted);">
+              <span><strong style="color:var(--text);">${p.followers_count ?? "-"}</strong> Followers</span>
+              <span><strong style="color:var(--text);">${p.fan_count ?? "-"}</strong> Likes</span>
+            </div>
+          `;
+        }
+        fbGrid.appendChild(card);
+      });
+    } catch (err) {
+      fbGrid.innerHTML = `<div style="color:#ef4444;font-size:0.85rem;">${escapeHtml(err.message)}</div>`;
     }
   })();
 }
@@ -795,6 +834,14 @@ function renderResults(videos, jobId) {
                       <option value="Keiraxkit">keiraxkit</option>
                     </select>
                     <button type="button" class="btn-download" style="flex:1;margin-top:0;background:linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888);color:#fff;border:none;cursor:pointer;" onclick="uploadAffiliateIG('${jid}', '${escapeHtml(v.filename)}', this)">Upload ke Instagram</button>
+                  </div>`}
+             ${v.fb_uploaded
+               ? `<span class="btn-download" style="background:#16a34a;color:#fff;margin-top:4px;">✓ Uploaded to Facebook</span>`
+               : `<div style="display:flex;gap:6px;margin-top:4px;">
+                    <select class="aff-fb-page" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:0.82rem;">
+                      <option value="Fashion & Styles">Fashion &amp; Styles</option>
+                    </select>
+                    <button type="button" class="btn-download" style="flex:1;margin-top:0;background:#1877f2;color:#fff;border:none;cursor:pointer;" onclick="uploadAffiliateFB('${jid}', '${escapeHtml(v.filename)}', this)">Upload ke Facebook</button>
                   </div>`}`
           : "");
     const hookBadge = v.hook_score
@@ -943,7 +990,11 @@ async function showHistory() {
   document.getElementById("nav-history").classList.add("active");
 
   const res = await fetch("/api/jobs", { cache: "no-store" });
-  const jobs = await res.json();
+  const allJobs = await res.json();
+  const jobs = allJobs.filter((j) => {
+    const mod = String(j.module_id || j.module || j.module_name || "").toLowerCase();
+    return !mod.includes("shopee") && !mod.includes("affiliate");
+  });
   const totalBytes = jobs.reduce((acc, j) => acc + (j.size_bytes || 0), 0);
 
   historyListEl.innerHTML = jobs.length
@@ -1996,17 +2047,39 @@ async function showShopeeHistory() {
 
   const listEl = document.getElementById("shopee-history-list");
   try {
-    const res = await fetch("/api/shopee-threads/sheet");
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || "Gagal memuat sheet");
+    const [sheetRes, jobsRes] = await Promise.all([
+      fetch("/api/shopee-threads/sheet"),
+      fetch("/api/jobs", { cache: "no-store" }),
+    ]);
+    const data = await sheetRes.json();
+    if (!sheetRes.ok) throw new Error(data.detail || "Gagal memuat sheet");
+    const allJobs = jobsRes.ok ? await jobsRes.json() : [];
+    const shopeeJobs = allJobs.filter((j) => (j.module_id || j.module) === "shopee_threads");
+    const totalBytes = shopeeJobs.reduce((acc, j) => acc + (j.size_bytes || 0), 0);
+
     const items = (data.items || []).filter(
       (item) => (item.status_product || "").trim().toLowerCase() === "no"
     );
+    listEl.innerHTML = `
+      <div class="status-box" style="margin-top:0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span>Total Job Affiliate: <strong id="aff-hist-jobs">${shopeeJobs.length}</strong> &nbsp;|&nbsp; Penyimpanan: <strong id="aff-hist-bytes">${formatBytes(totalBytes)}</strong></span>
+        ${shopeeJobs.length ? `<button type="button" id="aff-clear-jobs-btn" class="btn-icon" style="padding:5px 10px;font-size:0.78rem;cursor:pointer;color:#fca5a5;border-color:rgba(239,68,68,0.4);">Hapus Semua Cache Job</button>` : ""}
+      </div>
+    `;
+    const clearBtn = document.getElementById("aff-clear-jobs-btn");
+    if (clearBtn) {
+      clearBtn.onclick = async () => {
+        if (!confirm(`Hapus ${shopeeJobs.length} cache job affiliate (${formatBytes(totalBytes)})?`)) return;
+        clearBtn.disabled = true;
+        clearBtn.textContent = "Menghapus...";
+        await Promise.all(shopeeJobs.map((j) => fetch(`/api/jobs/${j.id}`, { method: "DELETE" })));
+        showShopeeHistory();
+      };
+    }
     if (!items.length) {
-      listEl.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;">Belum ada produk dengan status "no".</div>`;
+      listEl.innerHTML += `<div style="color:var(--muted);font-size:0.85rem;">Belum ada produk dengan status "no".</div>`;
       return;
     }
-    listEl.innerHTML = "";
     items.forEach((item) => {
       const row = document.createElement("div");
       row.className = "job-card";
@@ -2085,6 +2158,37 @@ window.uploadAffiliateIG = async function (jobId, filename, btn) {
     }
     if (errBox) errBox.textContent = "Instagram upload gagal: " + err.message;
     else alert("Instagram upload gagal: " + err.message);
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
+};
+
+window.uploadAffiliateFB = async function (jobId, filename, btn) {
+  const row = btn.closest("div");
+  const meta = btn.closest(".video-meta");
+  const account = row?.querySelector(".aff-fb-page")?.value || "Fashion & Styles";
+  const caption = meta?.querySelector(".threads-caption-edit")?.value;
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Uploading...";
+  try {
+    const res = await fetch("/api/affiliate/facebook/upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ job_id: jobId, filename, account, caption }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Upload gagal");
+    btn.outerHTML = `<span class="btn-download" style="flex:1;margin-top:0;background:#16a34a;color:#fff;text-align:center;">✓ Uploaded to FB</span>`;
+  } catch (err) {
+    let errBox = meta?.querySelector(".fb-err-box");
+    if (!errBox && meta) {
+      errBox = document.createElement("div");
+      errBox.className = "fb-err-box";
+      errBox.style.cssText = "margin-top:6px;padding:8px;border-radius:6px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.35);color:#fca5a5;font-size:0.75rem;word-break:break-word;user-select:text;";
+      meta.appendChild(errBox);
+    }
+    if (errBox) errBox.textContent = "Facebook upload gagal: " + err.message;
     btn.disabled = false;
     btn.textContent = origText;
   }
