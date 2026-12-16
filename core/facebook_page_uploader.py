@@ -113,8 +113,12 @@ def list_page_posts(page_name: str, limit: int = 25) -> list[dict[str, Any]]:
     if not page:
         raise ValueError(f"Facebook Page tidak dikenal: {page_name}")
     pid, tok = page["page_id"], page["token"]
-    url = f"{GRAPH_BASE}/{pid}/posts?fields=id,message,created_time,full_picture,permalink_url&limit={limit}&access_token={tok}"
-    return _request_json(url, method="GET").get("data", [])
+    url = f"{GRAPH_BASE}/{pid}/posts?fields=id,message,created_time,full_picture,permalink_url,likes.summary(true),comments.summary(true),shares&limit={limit}&access_token={tok}"
+    try:
+        return _request_json(url, method="GET").get("data", [])
+    except Exception:
+        fallback_url = f"{GRAPH_BASE}/{pid}/posts?fields=id,message,created_time,full_picture,permalink_url&limit={limit}&access_token={tok}"
+        return _request_json(fallback_url, method="GET").get("data", [])
 
 
 def update_page_post(page_name: str, post_id: str, message: str) -> dict[str, Any]:

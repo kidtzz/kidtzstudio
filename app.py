@@ -398,6 +398,13 @@ def get_affiliate_fb_stats() -> dict[str, Any]:
             url = f"https://graph.facebook.com/v21.0/{pid}?fields=id,name,followers_count,fan_count&access_token={tok}"
             with _req.urlopen(url, timeout=15, context=_ssl_ctx) as resp:
                 data = _json.loads(resp.read().decode("utf-8"))
+            try:
+                p_url = f"https://graph.facebook.com/v21.0/{pid}/posts?fields=id&limit=100&access_token={tok}"
+                with _req.urlopen(p_url, timeout=15, context=_ssl_ctx) as p_resp:
+                    p_data = _json.loads(p_resp.read().decode("utf-8"))
+                data["posts_count"] = len(p_data.get("data", []))
+            except Exception:
+                data["posts_count"] = "-"
             results.append({"label": name, **data})
         except Exception as exc:
             try:
@@ -627,7 +634,7 @@ def get_affiliate_ig_posts(account: str) -> dict[str, Any]:
     if not acc:
         raise HTTPException(status_code=404, detail=f"Akun Instagram tidak dikenal: {account}")
     uid, tok = acc.get("user_id", ""), acc.get("token", "")
-    url = f"https://graph.facebook.com/v21.0/{uid}/media?fields=id,caption,media_type,media_url,thumbnail_url,timestamp,permalink&limit=25&access_token={tok}"
+    url = f"https://graph.facebook.com/v21.0/{uid}/media?fields=id,caption,media_type,media_url,thumbnail_url,timestamp,permalink,like_count,comments_count&limit=25&access_token={tok}"
     try:
         with _req.urlopen(url, timeout=15) as resp:
             return {"posts": _json.loads(resp.read().decode("utf-8")).get("data", [])}

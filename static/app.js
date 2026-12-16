@@ -460,6 +460,7 @@ function showAffiliateDashboard() {
             <div style="display:flex;gap:14px;font-size:0.82rem;color:var(--muted);">
               <span><strong style="color:var(--text);">${p.followers_count ?? "-"}</strong> Followers</span>
               <span><strong style="color:var(--text);">${p.fan_count ?? "-"}</strong> Likes</span>
+              <span><strong style="color:var(--text);">${p.posts_count ?? "-"}</strong> Posts</span>
             </div>
           `;
           card.onclick = () => openFacebookPageManager(p.label, p.name || p.label);
@@ -2326,7 +2327,12 @@ async function openFacebookPageManager(pageKey, pageTitle) {
         <div style="display:flex;gap:10px;min-width:0;flex:1;">
           ${thumb}
           <div style="min-width:0;flex:1;">
-            <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">${escapeHtml(String(post.created_time || "").slice(0, 10))}</div>
+            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
+              <span style="font-size:0.75rem;color:var(--muted);">${escapeHtml(String(post.created_time || "").slice(0, 10))}</span>
+              <span style="font-size:0.7rem;padding:1px 7px;border-radius:6px;background:rgba(244,63,94,0.16);color:#fda4af;">Likes ${post.likes?.summary?.total_count ?? 0}</span>
+              <span style="font-size:0.7rem;padding:1px 7px;border-radius:6px;background:rgba(59,130,246,0.16);color:#93c5fd;">Comments ${post.comments?.summary?.total_count ?? 0}</span>
+              <span style="font-size:0.7rem;padding:1px 7px;border-radius:6px;background:rgba(34,197,94,0.16);color:#86efac;">Shares ${post.shares?.count ?? 0}</span>
+            </div>
             <div class="fb-post-msg" style="font-size:0.85rem;white-space:pre-wrap;word-break:break-word;">${escapeHtml(post.message || "(Tanpa caption)")}</div>
           </div>
         </div>
@@ -2408,7 +2414,11 @@ async function openInstagramAccountViewer(accountKey, accountTitle) {
         <div style="display:flex;gap:10px;min-width:0;flex:1;">
           ${thumb}
           <div style="min-width:0;flex:1;">
-            <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">${escapeHtml(String(post.timestamp || "").slice(0, 10))} • ${escapeHtml(post.media_type || "")}</div>
+            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
+              <span style="font-size:0.75rem;color:var(--muted);">${escapeHtml(String(post.timestamp || "").slice(0, 10))} • ${escapeHtml(post.media_type || "")}</span>
+              <span style="font-size:0.7rem;padding:1px 7px;border-radius:6px;background:rgba(244,63,94,0.16);color:#fda4af;">Likes ${post.like_count ?? 0}</span>
+              <span style="font-size:0.7rem;padding:1px 7px;border-radius:6px;background:rgba(59,130,246,0.16);color:#93c5fd;">Comments ${post.comments_count ?? 0}</span>
+            </div>
             <div style="font-size:0.85rem;white-space:pre-wrap;word-break:break-word;">${escapeHtml(post.caption || "(Tanpa caption)")}</div>
           </div>
         </div>
@@ -2452,7 +2462,12 @@ async function openThreadsAccountViewer(accountKey, accountTitle) {
       row.style.cssText = "background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;";
       row.innerHTML = `
         <div style="min-width:0;flex:1;">
-          <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">${escapeHtml(String(post.timestamp || "").slice(0, 10))} • ${escapeHtml(post.media_type || "")}</div>
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
+            <span style="font-size:0.75rem;color:var(--muted);">${escapeHtml(String(post.timestamp || "").slice(0, 10))} • ${escapeHtml(post.media_type || "")}</span>
+            <span style="font-size:0.7rem;padding:1px 7px;border-radius:6px;background:rgba(168,85,247,0.16);color:#d8b4fe;">Views ${post.views ?? 0}</span>
+            <span style="font-size:0.7rem;padding:1px 7px;border-radius:6px;background:rgba(244,63,94,0.16);color:#fda4af;">Likes ${post.likes ?? 0}</span>
+            <span style="font-size:0.7rem;padding:1px 7px;border-radius:6px;background:rgba(59,130,246,0.16);color:#93c5fd;">Replies ${post.replies ?? 0}</span>
+          </div>
           <div style="font-size:0.85rem;white-space:pre-wrap;word-break:break-word;">${escapeHtml(post.text || "(Tanpa teks)")}</div>
         </div>
         <div style="display:flex;gap:6px;flex-shrink:0;">
