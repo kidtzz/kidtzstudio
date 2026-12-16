@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import json
+import ssl
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
+
+try:
+    import certifi
+    _SSL_CTX = ssl.create_default_context(cafile=certifi.where())
+except Exception:
+    _SSL_CTX = ssl._create_unverified_context()
 
 CREDENTIALS_FILE = Path(__file__).resolve().parent.parent / "credentials" / "threads_accounts.json"
 
@@ -25,7 +32,7 @@ def _post_form(url: str, data: dict[str, Any]) -> dict[str, Any]:
     encoded = urllib.parse.urlencode(data).encode("utf-8")
     req = urllib.request.Request(url, data=encoded, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=30, context=_SSL_CTX) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", errors="replace")
@@ -38,7 +45,7 @@ def _wait_container_ready(creation_id: str, token: str, timeout: int = 45) -> No
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
-            with urllib.request.urlopen(url, timeout=15) as resp:
+            with urllib.request.urlopen(url, timeout=15, context=_SSL_CTX) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             status = data.get("status")
             if status == "FINISHED":

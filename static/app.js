@@ -952,30 +952,46 @@ function renderResults(videos, jobId) {
         ? `<img src="${v.url}" alt="${escapeHtml(v.title || v.filename)}" onerror="this.closest('.video-card')?.remove()" style="width:100%;aspect-ratio:9/16;object-fit:cover;background:#000;" />`
         : `<video src="${v.url}" ${v.thumbnail_url ? `poster="${v.thumbnail_url}"` : ""} controls playsinline></video>`;
     }
-    card.innerHTML = `
-      ${mediaEl}
-      <div class="video-meta">
-        ${hookBadge}
-        <h4>${escapeHtml(v.title || v.filename)}</h4>
-        <p>${escapeHtml(v.caption || "")}</p>
-        <div class="hashtags">${escapeHtml(v.hashtags || "")}</div>
-        <a class="btn-download" href="${v.url}" download="${v.filename}">${isImage ? "Download Foto" : "Download Video"}</a>
-        ${isShopeeThreads ? threadsBtn : `${thumbBtn}
-        ${ytBtn}
-        ${ttBtn}
-        ${v.ig_uploaded
-          ? `<span class="btn-download" style="background:#16a34a;color:#fff;margin-top:4px;">✓ Uploaded to Instagram</span>`
-          : (jid ? `<div style="display:flex;gap:6px;margin-top:4px;">
-               <select class="ig-account" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:0.82rem;">
-                 <option value="akun1">Akun 1</option>
-                 <option value="akun2">Akun 2</option>
-                 <option value="akun3">Akun 3</option>
-               </select>
-               <button type="button" class="btn-download ig-upload-btn" style="flex:1;margin-top:0;background:linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888);color:#fff;border:none;cursor:pointer;">Upload ke Instagram</button>
-             </div>` : "")}
-        ${regenBtns}`}
-      </div>
-    `;
+    if (isShopeeThreads) {
+      card.style.cssText = "grid-column:1 / -1;display:grid;grid-template-columns:minmax(240px,280px) 1fr;gap:20px;padding:16px;align-items:start;";
+      card.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          ${mediaEl}
+          <a class="btn-download" href="${v.url}" download="${v.filename}" style="margin:0;text-align:center;">${isImage ? "Download Foto" : "Download Video"}</a>
+        </div>
+        <div class="video-meta" style="padding:0;display:flex;flex-direction:column;gap:10px;min-width:0;max-width:460px;">
+          <h4 style="margin:0;font-size:1rem;line-height:1.4;">${escapeHtml(v.title || v.filename)}</h4>
+          <div class="hashtags" style="margin:0;">${escapeHtml(v.hashtags || "")}</div>
+          <label style="font-size:0.78rem;color:var(--muted);margin-bottom:-4px;">Caption (bisa diedit sebelum upload):</label>
+          ${threadsBtn}
+        </div>
+      `;
+    } else {
+      card.innerHTML = `
+        ${mediaEl}
+        <div class="video-meta">
+          ${hookBadge}
+          <h4>${escapeHtml(v.title || v.filename)}</h4>
+          <p>${escapeHtml(v.caption || "")}</p>
+          <div class="hashtags">${escapeHtml(v.hashtags || "")}</div>
+          <a class="btn-download" href="${v.url}" download="${v.filename}">${isImage ? "Download Foto" : "Download Video"}</a>
+          ${thumbBtn}
+          ${ytBtn}
+          ${ttBtn}
+          ${v.ig_uploaded
+            ? `<span class="btn-download" style="background:#16a34a;color:#fff;margin-top:4px;">✓ Uploaded to Instagram</span>`
+            : (jid ? `<div style="display:flex;gap:6px;margin-top:4px;">
+                 <select class="ig-account" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:0.82rem;">
+                   <option value="akun1">Akun 1</option>
+                   <option value="akun2">Akun 2</option>
+                   <option value="akun3">Akun 3</option>
+                 </select>
+                 <button type="button" class="btn-download ig-upload-btn" style="flex:1;margin-top:0;background:linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888);color:#fff;border:none;cursor:pointer;">Upload ke Instagram</button>
+               </div>` : "")}
+          ${regenBtns}
+        </div>
+      `;
+    }
     resultsGridEl.appendChild(card);
     const igUploadBtn = card.querySelector(".ig-upload-btn");
     if (igUploadBtn) {
@@ -2022,13 +2038,43 @@ function renderShopeeSheetPanel(moduleId) {
         <strong style="font-size:0.95rem;">Produk Baru <span id="shopee-new-count" style="color:var(--muted);font-weight:400;font-size:0.82rem;"></span></strong>
         <button type="button" id="reload-shopee-sheet-btn" class="btn-icon" title="Sync Google Sheets" style="padding:2px 7px;font-size:0.75rem;cursor:pointer;">↻</button>
       </div>
-      <button type="button" id="shopee-batch-btn" class="btn-download" style="margin:0;padding:5px 12px;font-size:0.78rem;font-weight:600;cursor:pointer;">Proses Semua</button>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <input type="file" id="shopee-csv-input" accept=".csv" style="display:none;" />
+        <button type="button" id="shopee-import-csv-btn" class="btn-icon" style="margin:0;padding:5px 10px;font-size:0.78rem;cursor:pointer;">Import CSV</button>
+        <button type="button" id="shopee-batch-btn" class="btn-download" style="margin:0;padding:5px 12px;font-size:0.78rem;font-weight:600;cursor:pointer;">Proses Semua</button>
+      </div>
     </div>
     <div id="shopee-sheet-grid" style="width:100%;display:flex;flex-direction:column;gap:8px;overflow-y:auto;padding-right:4px;">
       <div style="color:var(--muted);font-size:0.85rem;">Memuat daftar produk...</div>
     </div>
   `;
   document.getElementById("reload-shopee-sheet-btn")?.addEventListener("click", loadShopeeSheetItems);
+  const csvBtn = document.getElementById("shopee-import-csv-btn");
+  const csvInput = document.getElementById("shopee-csv-input");
+  if (csvBtn && csvInput) {
+    csvBtn.onclick = () => csvInput.click();
+    csvInput.onchange = async () => {
+      const f = csvInput.files?.[0];
+      if (!f) return;
+      csvBtn.disabled = true;
+      csvBtn.textContent = "Importing...";
+      try {
+        const fd = new FormData();
+        fd.append("file", f);
+        const r = await fetch("/api/affiliate/sheet/import-csv", { method: "POST", body: fd });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail || "Gagal import");
+        alert(`Berhasil import ${d.imported} produk ke Google Sheets!`);
+        loadShopeeSheetItems();
+      } catch (err) {
+        alert("Import gagal: " + err.message);
+      } finally {
+        csvInput.value = "";
+        csvBtn.disabled = false;
+        csvBtn.textContent = "Import CSV";
+      }
+    };
+  }
   loadShopeeSheetItems();
 }
 
@@ -2053,29 +2099,28 @@ async function loadShopeeSheetItems() {
     items.forEach((item) => {
       const card = document.createElement("div");
       card.className = "job-card";
-      card.style.cssText = "background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;";
-      const metaBadges = [
-        item.price ? `<span class="badge" style="font-size:0.68rem;opacity:0.85;">${escapeHtml(item.price)}</span>` : "",
-        item.commission ? `<span class="badge" style="font-size:0.68rem;opacity:0.9;background:rgba(34,197,94,0.18);color:#86efac;">Komisi ${escapeHtml(item.commission)}${item.commission_rate ? ` (${escapeHtml(item.commission_rate)})` : ""}</span>` : "",
-        item.sales ? `<span class="badge" style="font-size:0.68rem;opacity:0.8;">Terjual ${escapeHtml(item.sales)}</span>` : "",
-        item.shop_name ? `<span class="badge" style="font-size:0.68rem;opacity:0.8;">${escapeHtml(item.shop_name)}</span>` : "",
-        item.status_product ? `<span class="badge" style="font-size:0.68rem;opacity:0.85;">${escapeHtml(item.status_product)}</span>` : "",
-        item.topic_tag ? `<span class="badge" style="font-size:0.68rem;opacity:0.85;">${escapeHtml(item.topic_tag)}</span>` : "",
-        item.post_count ? `<span class="badge" style="font-size:0.68rem;opacity:0.75;">${escapeHtml(item.post_count)}x</span>` : "",
-      ].filter(Boolean).join(" ");
+      card.style.cssText = "background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:14px;";
+      const pill = (txt, bg, color) =>
+        `<span style="font-size:0.71rem;font-weight:500;padding:2px 8px;border-radius:6px;background:${bg};color:${color};">${txt}</span>`;
+      const badges = [
+        item.commission ? pill(`Komisi ${escapeHtml(item.commission)}${item.commission_rate ? ` (${escapeHtml(item.commission_rate)})` : ""}`, "rgba(34,197,94,0.16)", "#86efac") : "",
+        item.price ? pill(escapeHtml(item.price), "rgba(59,130,246,0.16)", "#93c5fd") : "",
+        item.sales ? pill(`Terjual ${escapeHtml(item.sales)}`, "rgba(245,158,11,0.16)", "#fcd34d") : "",
+        item.shop_name ? pill(escapeHtml(item.shop_name), "rgba(255,255,255,0.08)", "#cbd5e1") : "",
+        item.topic_tag ? pill(escapeHtml(item.topic_tag), "rgba(168,85,247,0.16)", "#d8b4fe") : "",
+      ].filter(Boolean).join("");
       card.innerHTML = `
-        <div style="display:flex;flex-direction:column;gap:4px;min-width:0;flex:1;">
-          <div style="font-size:0.82rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.product_name || item.url)}</div>
-          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;">${metaBadges}</div>
+        <div style="display:flex;flex-direction:column;gap:6px;min-width:0;flex:1;">
+          <div style="font-size:0.85rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.product_name || item.url)}</div>
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">${badges}</div>
         </div>
-        <button type="button" class="btn-download sheet-gen-btn" style="margin:0;padding:4px 10px;font-size:0.76rem;font-weight:600;cursor:pointer;flex-shrink:0;">Proses</button>
+        <button type="button" class="btn-download sheet-gen-btn" style="margin:0;padding:6px 14px;font-size:0.78rem;font-weight:600;cursor:pointer;flex-shrink:0;">Proses</button>
       `;
       card.querySelector(".sheet-gen-btn").onclick = () => {
-        const urlInput = moduleFormEl.elements["shopee_url"];
-        const noteInput = moduleFormEl.elements["custom_note"];
-        if (urlInput) urlInput.value = item.url || "";
-        if (noteInput) noteInput.value = item.description || "";
-        moduleFormEl.requestSubmit();
+        if (item.url) {
+          const sep = item.url.includes("#") ? "&" : "#";
+          window.open(`${item.url}${sep}kidtz_url=${encodeURIComponent(item.url)}`, "_blank");
+        }
       };
       grid.appendChild(card);
     });
@@ -2160,7 +2205,7 @@ async function showShopeeHistory() {
       const title = j.result?.videos?.[0]?.title || j.input_data?.url || j.id;
       const statusBadge = `<span class="pill ${j.status === "done" ? "done" : "error"}">${escapeHtml(String(j.status || "").toUpperCase())}</span>`;
       const openBtn = j.status === "done" && j.result?.videos?.length
-        ? `<button type="button" class="btn-download" style="margin:0;padding:5px 12px;font-size:0.78rem;border:none;cursor:pointer;" onclick="openJobResult('${j.id}')">Buka Hasil</button>`
+        ? `<button type="button" class="btn-download" style="margin:0;padding:5px 12px;font-size:0.78rem;border:none;cursor:pointer;" onclick="document.getElementById('shopee-history-panel')?.remove();openJobDetail('${j.id}')">Buka Hasil</button>`
         : "";
       row.innerHTML = `
         <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">

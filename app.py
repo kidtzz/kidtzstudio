@@ -354,7 +354,10 @@ class ThreadsUploadRequest(BaseModel):
 @app.post("/api/affiliate/facebook/sync")
 def sync_affiliate_fb_pages() -> dict[str, Any]:
     import json as _json
+    import ssl as _ssl
     import urllib.request as _req
+
+    _ssl_ctx = _ssl._create_unverified_context()
 
     tok_file = CREDENTIALS_DIR / "fb_user_token.txt"
     if not tok_file.exists():
@@ -378,7 +381,10 @@ def sync_affiliate_fb_pages() -> dict[str, Any]:
 @app.get("/api/affiliate/facebook/stats")
 def get_affiliate_fb_stats() -> dict[str, Any]:
     import json as _json
+    import ssl as _ssl
     import urllib.request as _req
+
+    _ssl_ctx = _ssl._create_unverified_context()
 
     fb_file = CREDENTIALS_DIR / "facebook_pages.json"
     if not fb_file.exists():
@@ -390,18 +396,99 @@ def get_affiliate_fb_stats() -> dict[str, Any]:
         tok = info.get("token", "")
         try:
             url = f"https://graph.facebook.com/v21.0/{pid}?fields=id,name,followers_count,fan_count&access_token={tok}"
-            with _req.urlopen(url, timeout=15) as resp:
+            with _req.urlopen(url, timeout=15, context=_ssl_ctx) as resp:
                 data = _json.loads(resp.read().decode("utf-8"))
             results.append({"label": name, **data})
         except Exception as exc:
             try:
                 url = f"https://graph.facebook.com/v21.0/{pid}?fields=id,name&access_token={tok}"
-                with _req.urlopen(url, timeout=15) as resp:
+                with _req.urlopen(url, timeout=15, context=_ssl_ctx) as resp:
                     data = _json.loads(resp.read().decode("utf-8"))
                 results.append({"label": name, **data})
             except Exception as exc2:
                 results.append({"label": name, "id": pid, "error": str(exc2)})
     return {"pages": results}
+
+
+@app.post("/api/affiliate/shopee/ingest")
+def ingest_shopee_from_browser(payload: dict[str, Any]) -> dict[str, Any]:
+    import uuid
+    from pathlib import Path
+    from modules.shopee_threads.module import _build_caption_and_community, _download_file
+
+    shopee_url = str(payload.get("url") or "").strip()
+    title = str(payload.get("title") or "Produk Shopee").strip()
+    images = payload.get("images") or []
+    video_url = str(payload.get("video") or "").strip()
+    custom_note = str(payload.get("custom_note") or "").strip()
+
+    if not images and not video_url:
+        raise HTTPException(status_code=400, detail="Tidak ada foto atau video yang dikirim.")
+
+    job_id = uuid.uuid4().hex[:12]
+    out_dir = settings.output_dir / job_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    caption, community = _build_caption_and_community(title, custom_note)
+    results: list[dict[str, Any]] = []
+
+    if video_url:
+        out_video = out_dir / "product_video.mp4"
+        try:
+            _download_file(video_url, out_video)
+            results.append({
+                "filename": out_video.name,
+                "url": f"/outputs/{job_id}/{out_video.name}",
+                "source_url": video_url,
+                "title": title,
+                "caption": caption,
+                "hashtags": f"Community: {community}" if community else "",
+            })
+        except Exception:
+            pass
+
+    for idx, img_url in enumerate(images, start=1):
+        img_path = out_dir / f"img_{idx}.jpg"
+        try:
+            _download_file(img_url, img_path)
+            if img_path.stat().st_size < 5000:
+                img_path.unlink(missing_ok=True)
+                continue
+            results.append({
+                "filename": img_path.name,
+                "url": f"/outputs/{job_id}/{img_path.name}",
+                "source_url": img_url,
+                "title": title,
+                "caption": caption,
+                "hashtags": f"Community: {community}" if community else "",
+            })
+        except Exception:
+            continue
+
+    if not results:
+        raise HTTPException(status_code=400, detail="Gagal mengunduh media dari URL yang dikirim.")
+
+    first = results[0]
+    first["gallery"] = [r["url"] for r in results]
+    first["source_gallery"] = [r["source_url"] for r in results if r.get("source_url")]
+    first["shopee_url"] = shopee_url
+
+    from core.job_queue import Job, JobStatus
+
+    job = Job(
+        id=job_id,
+        module_name="shopee_threads",
+        input_data={"url": shopee_url, "source_title": title},
+        output_dir=out_dir,
+        status=JobStatus.DONE,
+        progress=100,
+        stage="Selesai (dari Browser)",
+        result={"videos": [first]},
+    )
+    job_queue._jobs[job_id] = job
+    job._persist()
+
+    return {"ok": True, "job_id": job_id}
 
 
 @app.post("/api/affiliate/shopee/login")
@@ -453,7 +540,10 @@ def remove_affiliate_fb_post(post_id: str, page_name: str) -> dict[str, Any]:
 @app.get("/api/affiliate/threads/stats")
 def get_affiliate_threads_stats() -> dict[str, Any]:
     import json as _json
+    import ssl as _ssl
     import urllib.request as _req
+
+    _ssl_ctx = _ssl._create_unverified_context()
 
     th_file = CREDENTIALS_DIR / "threads_accounts.json"
     if not th_file.exists():
@@ -464,13 +554,13 @@ def get_affiliate_threads_stats() -> dict[str, Any]:
         uid, tok = info.get("user_id", ""), info.get("token", "")
         try:
             url = f"https://graph.threads.net/v1.0/{uid}?fields=id,username,followers_count&access_token={tok}"
-            with _req.urlopen(url, timeout=15) as resp:
+            with _req.urlopen(url, timeout=15, context=_ssl_ctx) as resp:
                 data = _json.loads(resp.read().decode("utf-8"))
             results.append({"label": label, **data})
         except Exception:
             try:
                 url = f"https://graph.threads.net/v1.0/{uid}?fields=id,username&access_token={tok}"
-                with _req.urlopen(url, timeout=15) as resp:
+                with _req.urlopen(url, timeout=15, context=_ssl_ctx) as resp:
                     data = _json.loads(resp.read().decode("utf-8"))
                 results.append({"label": label, **data})
             except Exception as exc:
@@ -481,7 +571,10 @@ def get_affiliate_threads_stats() -> dict[str, Any]:
 @app.get("/api/affiliate/threads/posts")
 def get_affiliate_threads_posts(account: str) -> dict[str, Any]:
     import json as _json
+    import ssl as _ssl
     import urllib.request as _req
+
+    _ssl_ctx = _ssl._create_unverified_context()
 
     th_file = CREDENTIALS_DIR / "threads_accounts.json"
     if not th_file.exists():
@@ -501,7 +594,10 @@ def get_affiliate_threads_posts(account: str) -> dict[str, Any]:
 @app.delete("/api/affiliate/threads/posts/{post_id}")
 def delete_affiliate_threads_post(post_id: str, account: str) -> dict[str, Any]:
     import json as _json
+    import ssl as _ssl
     import urllib.request as _req
+
+    _ssl_ctx = _ssl._create_unverified_context()
 
     th_file = CREDENTIALS_DIR / "threads_accounts.json"
     acc = _json.loads(th_file.read_text(encoding="utf-8")).get(account) if th_file.exists() else None
@@ -510,7 +606,7 @@ def delete_affiliate_threads_post(post_id: str, account: str) -> dict[str, Any]:
     url = f"https://graph.threads.net/v1.0/{post_id}?access_token={acc['token']}"
     req = _req.Request(url, method="DELETE")
     try:
-        with _req.urlopen(req, timeout=15) as resp:
+        with _req.urlopen(req, timeout=15, context=_ssl_ctx) as resp:
             return _json.loads(resp.read().decode("utf-8"))
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -519,7 +615,10 @@ def delete_affiliate_threads_post(post_id: str, account: str) -> dict[str, Any]:
 @app.get("/api/affiliate/instagram/posts")
 def get_affiliate_ig_posts(account: str) -> dict[str, Any]:
     import json as _json
+    import ssl as _ssl
     import urllib.request as _req
+
+    _ssl_ctx = _ssl._create_unverified_context()
 
     ig_file = CREDENTIALS_DIR / "instagram_accounts.json"
     if not ig_file.exists():
@@ -539,7 +638,10 @@ def get_affiliate_ig_posts(account: str) -> dict[str, Any]:
 @app.get("/api/affiliate/instagram/stats")
 def get_affiliate_ig_stats() -> dict[str, Any]:
     import json as _json
+    import ssl as _ssl
     import urllib.request as _req
+
+    _ssl_ctx = _ssl._create_unverified_context()
 
     ig_file = CREDENTIALS_DIR / "instagram_accounts.json"
     if not ig_file.exists():
@@ -555,7 +657,7 @@ def get_affiliate_ig_stats() -> dict[str, Any]:
                 f"?fields=id,username,followers_count,follows_count,media_count"
                 f"&access_token={tok}"
             )
-            with _req.urlopen(url, timeout=15) as resp:
+            with _req.urlopen(url, timeout=15, context=_ssl_ctx) as resp:
                 data = _json.loads(resp.read().decode("utf-8"))
             results.append({"label": label, **data})
         except Exception as exc:
@@ -632,6 +734,48 @@ def upload_affiliate_instagram(payload: ThreadsUploadRequest) -> dict[str, Any]:
         return res
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/affiliate/sheet/import-csv")
+async def import_affiliate_csv(file: UploadFile = File(...)) -> dict[str, Any]:
+    import csv
+    import io
+    import json as _json
+    import urllib.request as _req
+
+    raw = (await file.read()).decode("utf-8-sig", errors="replace")
+    try:
+        dialect = csv.Sniffer().sniff(raw[:4096], delimiters=",;\t")
+    except Exception:
+        dialect = csv.excel
+    reader = csv.DictReader(io.StringIO(raw), dialect=dialect)
+    rows = []
+    for r in reader:
+        clean = {
+            (k or "").strip().lower().replace(" ", "_"): (v or "").strip()
+            for k, v in r.items()
+            if k
+        }
+        if not (clean.get("offer_link") or clean.get("product_link") or clean.get("url")):
+            continue
+        clean.setdefault("status_product", "new")
+        rows.append(clean)
+
+    if not rows:
+        raise HTTPException(status_code=400, detail="Tidak ada baris produk valid di CSV.")
+
+    webhook_file = CREDENTIALS_DIR / "sheets_webhook.txt"
+    if not webhook_file.exists():
+        raise HTTPException(status_code=400, detail="sheets_webhook.txt belum ada.")
+    webhook_url = webhook_file.read_text(encoding="utf-8").strip()
+    data = _json.dumps({"action": "insert_batch", "rows": rows}).encode("utf-8")
+    req = _req.Request(webhook_url, data=data, headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with _req.urlopen(req, timeout=30) as resp:
+            res = _json.loads(resp.read().decode("utf-8"))
+        return {"ok": True, "imported": len(rows), "sheet_res": res}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Gagal kirim ke Google Sheets: {exc}") from exc
 
 
 @app.get("/api/shopee-threads/sheet")
