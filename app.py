@@ -351,6 +351,30 @@ class ThreadsUploadRequest(BaseModel):
     caption: str | None = None
 
 
+@app.post("/api/affiliate/facebook/sync")
+def sync_affiliate_fb_pages() -> dict[str, Any]:
+    import json as _json
+    import urllib.request as _req
+
+    tok_file = CREDENTIALS_DIR / "fb_user_token.txt"
+    if not tok_file.exists():
+        raise HTTPException(status_code=400, detail="fb_user_token.txt belum ada.")
+    tok = tok_file.read_text(encoding="utf-8").strip()
+    try:
+        url = f"https://graph.facebook.com/v21.0/me/accounts?access_token={tok}"
+        with _req.urlopen(url, timeout=15) as resp:
+            data = _json.loads(resp.read().decode("utf-8"))
+        pages = {
+            p["name"]: {"page_id": p["id"], "token": p["access_token"]}
+            for p in data.get("data", [])
+            if p.get("name") and p.get("id") and p.get("access_token")
+        }
+        (CREDENTIALS_DIR / "facebook_pages.json").write_text(_json.dumps(pages, indent=2), encoding="utf-8")
+        return {"ok": True, "pages": list(pages.keys())}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.get("/api/affiliate/facebook/stats")
 def get_affiliate_fb_stats() -> dict[str, Any]:
     import json as _json
@@ -426,6 +450,92 @@ def remove_affiliate_fb_post(post_id: str, page_name: str) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@app.get("/api/affiliate/threads/stats")
+def get_affiliate_threads_stats() -> dict[str, Any]:
+    import json as _json
+    import urllib.request as _req
+
+    th_file = CREDENTIALS_DIR / "threads_accounts.json"
+    if not th_file.exists():
+        return {"accounts": []}
+    accounts = _json.loads(th_file.read_text(encoding="utf-8"))
+    results = []
+    for label, info in accounts.items():
+        uid, tok = info.get("user_id", ""), info.get("token", "")
+        try:
+            url = f"https://graph.threads.net/v1.0/{uid}?fields=id,username,followers_count&access_token={tok}"
+            with _req.urlopen(url, timeout=15) as resp:
+                data = _json.loads(resp.read().decode("utf-8"))
+            results.append({"label": label, **data})
+        except Exception:
+            try:
+                url = f"https://graph.threads.net/v1.0/{uid}?fields=id,username&access_token={tok}"
+                with _req.urlopen(url, timeout=15) as resp:
+                    data = _json.loads(resp.read().decode("utf-8"))
+                results.append({"label": label, **data})
+            except Exception as exc:
+                results.append({"label": label, "id": uid, "error": str(exc)})
+    return {"accounts": results}
+
+
+@app.get("/api/affiliate/threads/posts")
+def get_affiliate_threads_posts(account: str) -> dict[str, Any]:
+    import json as _json
+    import urllib.request as _req
+
+    th_file = CREDENTIALS_DIR / "threads_accounts.json"
+    if not th_file.exists():
+        return {"posts": []}
+    acc = _json.loads(th_file.read_text(encoding="utf-8")).get(account)
+    if not acc:
+        raise HTTPException(status_code=404, detail=f"Akun Threads tidak dikenal: {account}")
+    uid, tok = acc.get("user_id", ""), acc.get("token", "")
+    url = f"https://graph.threads.net/v1.0/{uid}/threads?fields=id,text,media_type,media_url,timestamp,permalink&limit=25&access_token={tok}"
+    try:
+        with _req.urlopen(url, timeout=15) as resp:
+            return {"posts": _json.loads(resp.read().decode("utf-8")).get("data", [])}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.delete("/api/affiliate/threads/posts/{post_id}")
+def delete_affiliate_threads_post(post_id: str, account: str) -> dict[str, Any]:
+    import json as _json
+    import urllib.request as _req
+
+    th_file = CREDENTIALS_DIR / "threads_accounts.json"
+    acc = _json.loads(th_file.read_text(encoding="utf-8")).get(account) if th_file.exists() else None
+    if not acc:
+        raise HTTPException(status_code=404, detail=f"Akun Threads tidak dikenal: {account}")
+    url = f"https://graph.threads.net/v1.0/{post_id}?access_token={acc['token']}"
+    req = _req.Request(url, method="DELETE")
+    try:
+        with _req.urlopen(req, timeout=15) as resp:
+            return _json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/affiliate/instagram/posts")
+def get_affiliate_ig_posts(account: str) -> dict[str, Any]:
+    import json as _json
+    import urllib.request as _req
+
+    ig_file = CREDENTIALS_DIR / "instagram_accounts.json"
+    if not ig_file.exists():
+        return {"posts": []}
+    acc = _json.loads(ig_file.read_text(encoding="utf-8")).get(account)
+    if not acc:
+        raise HTTPException(status_code=404, detail=f"Akun Instagram tidak dikenal: {account}")
+    uid, tok = acc.get("user_id", ""), acc.get("token", "")
+    url = f"https://graph.facebook.com/v21.0/{uid}/media?fields=id,caption,media_type,media_url,thumbnail_url,timestamp,permalink&limit=25&access_token={tok}"
+    try:
+        with _req.urlopen(url, timeout=15) as resp:
+            return {"posts": _json.loads(resp.read().decode("utf-8")).get("data", [])}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.get("/api/affiliate/instagram/stats")
 def get_affiliate_ig_stats() -> dict[str, Any]:
     import json as _json
@@ -467,6 +577,9 @@ def upload_affiliate_facebook(payload: ThreadsUploadRequest) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="Item hasil tidak ditemukan.")
 
     caption = (payload.caption if payload.caption is not None else (target_item.get("caption") or target_item.get("title") or "")).strip()
+    shopee_url = target_item.get("shopee_url") or ""
+    if shopee_url and shopee_url not in caption:
+        caption = f"{caption}\n\nbisa check disini\n{shopee_url}".strip()
     media_urls = target_item.get("source_gallery") or target_item.get("gallery") or [target_item.get("url")]
     shopee_url = target_item.get("shopee_url") or ""
     comment_text = f"bisa check disini\n{shopee_url}" if shopee_url else ""
@@ -501,6 +614,9 @@ def upload_affiliate_instagram(payload: ThreadsUploadRequest) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="Item hasil tidak ditemukan.")
 
     caption = (payload.caption if payload.caption is not None else (target_item.get("caption") or target_item.get("title") or "")).strip()
+    shopee_url = target_item.get("shopee_url") or ""
+    if shopee_url and shopee_url not in caption:
+        caption = f"{caption}\n\nbisa check disini\n{shopee_url}".strip()
     media_urls = target_item.get("source_gallery") or target_item.get("gallery") or [target_item.get("url")]
     public_base_url = os.environ.get("PUBLIC_BASE_URL", "https://wife-reason-anchor.ngrok-free.dev").strip()
 
@@ -542,8 +658,12 @@ def get_shopee_threads_sheet(
     items: list[dict[str, str]] = []
     for row in reader:
         clean_row = { (k or "").strip(): (v or "").strip() for k, v in row.items() if k }
-        if not clean_row.get("url"):
+        url_val = clean_row.get("offer_link") or clean_row.get("product_link") or clean_row.get("url") or ""
+        if not url_val:
             continue
+        clean_row["url"] = url_val
+        if not clean_row.get("product_name") and clean_row.get("item_name"):
+            clean_row["product_name"] = clean_row["item_name"]
         items.append(clean_row)
     return {"items": items}
 

@@ -352,11 +352,33 @@ function showAffiliateDashboard() {
     <div id="affiliate-ig-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;">
       <div style="color:var(--muted);font-size:0.85rem;">Memuat data Instagram...</div>
     </div>
-    <div style="font-size:0.82rem;color:var(--muted);font-weight:600;margin-top:6px;">Facebook Page</div>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:6px;">
+      <span style="font-size:0.82rem;color:var(--muted);font-weight:600;">Facebook Page</span>
+      <button type="button" id="btn-sync-fb-pages" class="btn-icon" title="Sync Page Baru" style="padding:2px 7px;font-size:0.75rem;cursor:pointer;">↻</button>
+    </div>
     <div id="affiliate-fb-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;">
       <div style="color:var(--muted);font-size:0.85rem;">Memuat data Facebook Page...</div>
     </div>
+    <div style="font-size:0.82rem;color:var(--muted);font-weight:600;margin-top:6px;">Threads</div>
+    <div id="affiliate-threads-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;">
+      <div style="color:var(--muted);font-size:0.85rem;">Memuat data Threads...</div>
+    </div>
   `;
+  document.getElementById("btn-sync-fb-pages")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = "...";
+    try {
+      const r = await fetch("/api/affiliate/facebook/sync", { method: "POST" });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || "Gagal sync");
+      showAffiliateDashboard();
+    } catch (err) {
+      alert("Sync gagal: " + err.message);
+      btn.disabled = false;
+      btn.textContent = "↻";
+    }
+  });
   document.getElementById("btn-shopee-login")?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
@@ -390,6 +412,8 @@ function showAffiliateDashboard() {
         if (a.error) {
           card.innerHTML = `<strong>${escapeHtml(a.label)}</strong><div style="color:#ef4444;font-size:0.8rem;">${escapeHtml(a.error)}</div>`;
         } else {
+          card.style.cursor = "pointer";
+          card.title = "Klik untuk lihat daftar konten Instagram";
           card.innerHTML = `
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <strong style="font-size:0.95rem;">@${escapeHtml(a.username || a.label)}</strong>
@@ -401,6 +425,7 @@ function showAffiliateDashboard() {
               <span><strong style="color:var(--text);">${a.media_count ?? "-"}</strong> Posts</span>
             </div>
           `;
+          card.onclick = () => openInstagramAccountViewer(a.label, `@${a.username || a.label}`);
         }
         grid.appendChild(card);
       });
@@ -443,6 +468,42 @@ function showAffiliateDashboard() {
       });
     } catch (err) {
       fbGrid.innerHTML = `<div style="color:#ef4444;font-size:0.85rem;">${escapeHtml(err.message)}</div>`;
+    }
+
+    const thGrid = document.getElementById("affiliate-threads-grid");
+    if (!thGrid) return;
+    try {
+      const thRes = await fetch("/api/affiliate/threads/stats");
+      const thData = await thRes.json();
+      const thAccs = thData.accounts || [];
+      if (!thAccs.length) {
+        thGrid.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;">Belum ada akun Threads terdaftar.</div>`;
+        return;
+      }
+      thGrid.innerHTML = "";
+      thAccs.forEach((t) => {
+        const card = document.createElement("div");
+        card.style.cssText = "background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;";
+        if (t.error) {
+          card.innerHTML = `<strong>${escapeHtml(t.label)}</strong><div style="color:#ef4444;font-size:0.8rem;">${escapeHtml(t.error)}</div>`;
+        } else {
+          card.style.cursor = "pointer";
+          card.title = "Klik untuk kelola postingan Threads";
+          card.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:0.95rem;">@${escapeHtml(t.username || t.label)}</strong>
+              <span class="badge" style="font-size:0.7rem;background:#111;color:#fff;border:1px solid var(--border);">Threads</span>
+            </div>
+            <div style="display:flex;gap:14px;font-size:0.82rem;color:var(--muted);">
+              <span><strong style="color:var(--text);">${t.followers_count ?? "-"}</strong> Followers</span>
+            </div>
+          `;
+          card.onclick = () => openThreadsAccountViewer(t.label, `@${t.username || t.label}`);
+        }
+        thGrid.appendChild(card);
+      });
+    } catch (err) {
+      thGrid.innerHTML = `<div style="color:#ef4444;font-size:0.85rem;">${escapeHtml(err.message)}</div>`;
     }
   })();
 }
@@ -859,6 +920,7 @@ function renderResults(videos, jobId) {
           : `<div style="display:flex;gap:6px;margin-top:4px;">
                     <select class="aff-fb-page" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:0.82rem;">
                       <option value="Fashion & Styles">Fashion &amp; Styles</option>
+                      <option value="Jualan Barang Tech">Jualan Barang Tech</option>
                     </select>
                     <button type="button" class="btn-download" style="flex:1;margin-top:0;background:#1877f2;color:#fff;border:none;cursor:pointer;" onclick="uploadAffiliateFB('${jid}', '${escapeHtml(v.filename)}', this)">Upload ke Facebook</button>
                   </div>`}`
@@ -1956,13 +2018,17 @@ function renderShopeeSheetPanel(moduleId) {
 
   panel.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-shrink:0;">
-      <strong style="font-size:0.95rem;">Produk Baru <span id="shopee-new-count" style="color:var(--muted);font-weight:400;font-size:0.82rem;"></span></strong>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <strong style="font-size:0.95rem;">Produk Baru <span id="shopee-new-count" style="color:var(--muted);font-weight:400;font-size:0.82rem;"></span></strong>
+        <button type="button" id="reload-shopee-sheet-btn" class="btn-icon" title="Sync Google Sheets" style="padding:2px 7px;font-size:0.75rem;cursor:pointer;">↻</button>
+      </div>
       <button type="button" id="shopee-batch-btn" class="btn-download" style="margin:0;padding:5px 12px;font-size:0.78rem;font-weight:600;cursor:pointer;">Proses Semua</button>
     </div>
     <div id="shopee-sheet-grid" style="width:100%;display:flex;flex-direction:column;gap:8px;overflow-y:auto;padding-right:4px;">
       <div style="color:var(--muted);font-size:0.85rem;">Memuat daftar produk...</div>
     </div>
   `;
+  document.getElementById("reload-shopee-sheet-btn")?.addEventListener("click", loadShopeeSheetItems);
   loadShopeeSheetItems();
 }
 
@@ -1971,7 +2037,7 @@ async function loadShopeeSheetItems() {
   if (!grid) return;
   grid.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;">Memuat daftar produk...</div>`;
   try {
-    const res = await fetch("/api/shopee-threads/sheet");
+    const res = await fetch(`/api/shopee-threads/sheet?t=${Date.now()}`, { cache: "no-store" });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || "Gagal memuat sheet");
     const items = (data.items || []).filter(
@@ -1990,6 +2056,9 @@ async function loadShopeeSheetItems() {
       card.style.cssText = "background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;";
       const metaBadges = [
         item.price ? `<span class="badge" style="font-size:0.68rem;opacity:0.85;">${escapeHtml(item.price)}</span>` : "",
+        item.commission ? `<span class="badge" style="font-size:0.68rem;opacity:0.9;background:rgba(34,197,94,0.18);color:#86efac;">Komisi ${escapeHtml(item.commission)}${item.commission_rate ? ` (${escapeHtml(item.commission_rate)})` : ""}</span>` : "",
+        item.sales ? `<span class="badge" style="font-size:0.68rem;opacity:0.8;">Terjual ${escapeHtml(item.sales)}</span>` : "",
+        item.shop_name ? `<span class="badge" style="font-size:0.68rem;opacity:0.8;">${escapeHtml(item.shop_name)}</span>` : "",
         item.status_product ? `<span class="badge" style="font-size:0.68rem;opacity:0.85;">${escapeHtml(item.status_product)}</span>` : "",
         item.topic_tag ? `<span class="badge" style="font-size:0.68rem;opacity:0.85;">${escapeHtml(item.topic_tag)}</span>` : "",
         item.post_count ? `<span class="badge" style="font-size:0.68rem;opacity:0.75;">${escapeHtml(item.post_count)}x</span>` : "",
@@ -2057,7 +2126,7 @@ async function showShopeeHistory() {
   panel.classList.remove("hidden");
   panel.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0;">
-      <strong style="font-size:1rem;">History Threads (Sudah Ter-post)</strong>
+      <strong style="font-size:1rem;">Riwayat Affiliate</strong>
     </div>
     <div id="shopee-history-list" style="display:flex;flex-direction:column;gap:8px;flex:1;overflow-y:auto;padding-right:4px;">
       <div style="color:var(--muted);font-size:0.85rem;">Memuat history...</div>
@@ -2066,82 +2135,47 @@ async function showShopeeHistory() {
 
   const listEl = document.getElementById("shopee-history-list");
   try {
-    const [sheetRes, jobsRes] = await Promise.all([
-      fetch("/api/shopee-threads/sheet"),
-      fetch("/api/jobs", { cache: "no-store" }),
-    ]);
-    const data = await sheetRes.json();
-    if (!sheetRes.ok) throw new Error(data.detail || "Gagal memuat sheet");
+    const jobsRes = await fetch("/api/jobs", { cache: "no-store" });
     const allJobs = jobsRes.ok ? await jobsRes.json() : [];
-    const shopeeJobs = allJobs.filter((j) => (j.module_id || j.module) === "shopee_threads");
+    const shopeeJobs = allJobs.filter((j) => {
+      const mod = String(j.module_id || j.module || j.module_name || "").toLowerCase();
+      return mod.includes("shopee") || mod.includes("affiliate");
+    });
     const totalBytes = shopeeJobs.reduce((acc, j) => acc + (j.size_bytes || 0), 0);
 
-    const items = (data.items || []).filter(
-      (item) => (item.status_product || "").trim().toLowerCase() === "no"
-    );
     listEl.innerHTML = `
       <div class="status-box" style="margin-top:0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <span>Total Job Affiliate: <strong id="aff-hist-jobs">${shopeeJobs.length}</strong> &nbsp;|&nbsp; Penyimpanan: <strong id="aff-hist-bytes">${formatBytes(totalBytes)}</strong></span>
-        ${shopeeJobs.length ? `<button type="button" id="aff-clear-jobs-btn" class="btn-icon" style="padding:5px 10px;font-size:0.78rem;cursor:pointer;color:#fca5a5;border-color:rgba(239,68,68,0.4);">Hapus Semua Cache Job</button>` : ""}
+        <span>Total Job Affiliate: <strong id="aff-hist-jobs">${shopeeJobs.length}</strong></span>
+        <span>Total Penyimpanan: <strong id="aff-hist-bytes">${formatBytes(totalBytes)}</strong></span>
       </div>
     `;
-    const clearBtn = document.getElementById("aff-clear-jobs-btn");
-    if (clearBtn) {
-      clearBtn.onclick = async () => {
-        if (!confirm(`Hapus ${shopeeJobs.length} cache job affiliate (${formatBytes(totalBytes)})?`)) return;
-        clearBtn.disabled = true;
-        clearBtn.textContent = "Menghapus...";
-        await Promise.all(shopeeJobs.map((j) => fetch(`/api/jobs/${j.id}`, { method: "DELETE" })));
-        showShopeeHistory();
-      };
-    }
-    if (!items.length) {
-      listEl.innerHTML += `<div style="color:var(--muted);font-size:0.85rem;">Belum ada produk dengan status "no".</div>`;
+    if (!shopeeJobs.length) {
+      listEl.innerHTML += `<div style="color:var(--muted);font-size:0.85rem;">Belum ada riwayat job affiliate.</div>`;
       return;
     }
-    items.forEach((item) => {
+    shopeeJobs.forEach((j) => {
       const row = document.createElement("div");
       row.className = "job-card";
       row.style.cssText = "background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;";
-      const metaParts = [
-        item.price ? `<span class="badge" style="font-size:0.7rem;opacity:0.85;">${escapeHtml(item.price)}</span>` : "",
-        item.account ? `<span class="badge" style="font-size:0.7rem;opacity:0.85;">${escapeHtml(item.account)}</span>` : "",
-        item.post_count ? `<span class="badge" style="font-size:0.7rem;opacity:0.85;">${escapeHtml(item.post_count)}x posted</span>` : "",
-        item.topic_tag ? `<span class="badge" style="font-size:0.7rem;opacity:0.85;">${escapeHtml(item.topic_tag)}</span>` : "",
-        item.id ? `<span style="font-size:0.72rem;color:var(--muted);">ID: ${escapeHtml(item.id)}</span>` : "",
-      ].filter(Boolean).join(" ");
+      const title = j.result?.videos?.[0]?.title || j.input_data?.url || j.id;
+      const statusBadge = `<span class="pill ${j.status === "done" ? "done" : "error"}">${escapeHtml(String(j.status || "").toUpperCase())}</span>`;
+      const openBtn = j.status === "done" && j.result?.videos?.length
+        ? `<button type="button" class="btn-download" style="margin:0;padding:5px 12px;font-size:0.78rem;border:none;cursor:pointer;" onclick="openJobResult('${j.id}')">Buka Hasil</button>`
+        : "";
       row.innerHTML = `
-        <div style="display:flex;flex-direction:column;gap:4px;min-width:0;flex:1;">
-          <div style="font-size:0.86rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.product_name || item.url)}</div>
-          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">${metaParts}</div>
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+          ${statusBadge}
+          <div style="font-size:0.86rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(title)}</div>
         </div>
-        <button type="button" class="btn-download repost-btn" style="margin:0;padding:6px 14px;font-size:0.8rem;font-weight:600;cursor:pointer;flex-shrink:0;">Repost</button>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          <span class="muted" style="font-size:0.78rem;">${formatBytes(j.size_bytes || 0)}</span>
+          ${openBtn}
+          <button type="button" class="btn-download aff-del-job" style="margin:0;padding:5px 12px;font-size:0.78rem;background:#ef4444;border:none;cursor:pointer;">Hapus</button>
+        </div>
       `;
-      row.querySelector(".repost-btn").onclick = async (e) => {
-        const btn = e.currentTarget;
-        btn.disabled = true;
-        btn.textContent = "Memulai...";
-        try {
-          const r = await fetch("/api/jobs", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              module_id: "shopee_threads",
-              input_data: {
-                shopee_url: item.url || "",
-                custom_note: item.description || "",
-              },
-            }),
-          });
-          if (!r.ok) throw new Error("Gagal memulai repost");
-          panel.remove();
-          selectModule("shopee_threads");
-          if (typeof loadJobs === "function") loadJobs();
-        } catch (err) {
-          alert(err.message);
-          btn.disabled = false;
-          btn.textContent = "Repost";
-        }
+      row.querySelector(".aff-del-job").onclick = async () => {
+        await fetch(`/api/jobs/${j.id}`, { method: "DELETE" });
+        showShopeeHistory();
       };
       listEl.appendChild(row);
     });
@@ -2277,6 +2311,114 @@ async function openFacebookPageManager(pageKey, pageTitle) {
         if (!confirm("Hapus postingan ini dari Facebook Page?")) return;
         try {
           const r = await fetch(`/api/affiliate/facebook/posts/${encodeURIComponent(post.id)}?page_name=${encodeURIComponent(pageKey)}`, { method: "DELETE" });
+          const d = await r.json();
+          if (!r.ok) throw new Error(d.detail || "Gagal hapus");
+          row.remove();
+        } catch (err) {
+          alert("Hapus gagal: " + err.message);
+        }
+      };
+      listEl.appendChild(row);
+    });
+  } catch (err) {
+    listEl.innerHTML = `<div style="color:#ef4444;font-size:0.85rem;">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function openInstagramAccountViewer(accountKey, accountTitle) {
+  const panel = document.getElementById("affiliate-dashboard-panel");
+  if (!panel) return;
+  panel.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button type="button" id="ig-mgr-back" class="btn-icon" style="padding:6px 12px;cursor:pointer;">← Kembali</button>
+        <strong style="font-size:1rem;">Konten Instagram: ${escapeHtml(accountTitle)}</strong>
+      </div>
+      <span style="font-size:0.75rem;color:var(--muted);">*Edit/Hapus hanya bisa dari aplikasi Instagram</span>
+    </div>
+    <div id="ig-mgr-list" style="display:flex;flex-direction:column;gap:10px;max-height:70vh;overflow-y:auto;">
+      <div style="color:var(--muted);font-size:0.85rem;">Memuat postingan...</div>
+    </div>
+  `;
+  document.getElementById("ig-mgr-back").onclick = showAffiliateDashboard;
+
+  const listEl = document.getElementById("ig-mgr-list");
+  try {
+    const res = await fetch(`/api/affiliate/instagram/posts?account=${encodeURIComponent(accountKey)}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Gagal memuat postingan");
+    const posts = data.posts || [];
+    if (!posts.length) {
+      listEl.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;">Belum ada postingan di akun ini.</div>`;
+      return;
+    }
+    listEl.innerHTML = "";
+    posts.forEach((post) => {
+      const row = document.createElement("div");
+      row.className = "job-card";
+      row.style.cssText = "background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;";
+      const thumbUrl = post.thumbnail_url || (post.media_type !== "VIDEO" ? post.media_url : "");
+      const thumb = thumbUrl ? `<img src="${escapeHtml(thumbUrl)}" style="width:56px;height:56px;object-fit:cover;border-radius:8px;flex-shrink:0;" />` : "";
+      row.innerHTML = `
+        <div style="display:flex;gap:10px;min-width:0;flex:1;">
+          ${thumb}
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">${escapeHtml(String(post.timestamp || "").slice(0, 10))} • ${escapeHtml(post.media_type || "")}</div>
+            <div style="font-size:0.85rem;white-space:pre-wrap;word-break:break-word;">${escapeHtml(post.caption || "(Tanpa caption)")}</div>
+          </div>
+        </div>
+        ${post.permalink ? `<a href="${escapeHtml(post.permalink)}" target="_blank" class="btn-icon" style="padding:5px 10px;font-size:0.78rem;text-decoration:none;flex-shrink:0;">Buka di IG</a>` : ""}
+      `;
+      listEl.appendChild(row);
+    });
+  } catch (err) {
+    listEl.innerHTML = `<div style="color:#ef4444;font-size:0.85rem;">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function openThreadsAccountViewer(accountKey, accountTitle) {
+  const panel = document.getElementById("affiliate-dashboard-panel");
+  if (!panel) return;
+  panel.innerHTML = `
+    <div style="display:flex;align-items:center;gap:12px;">
+      <button type="button" id="th-mgr-back" class="btn-icon" style="padding:6px 12px;cursor:pointer;">← Kembali</button>
+      <strong style="font-size:1rem;">Konten Threads: ${escapeHtml(accountTitle)}</strong>
+    </div>
+    <div id="th-mgr-list" style="display:flex;flex-direction:column;gap:10px;max-height:70vh;overflow-y:auto;">
+      <div style="color:var(--muted);font-size:0.85rem;">Memuat postingan...</div>
+    </div>
+  `;
+  document.getElementById("th-mgr-back").onclick = showAffiliateDashboard;
+
+  const listEl = document.getElementById("th-mgr-list");
+  try {
+    const res = await fetch(`/api/affiliate/threads/posts?account=${encodeURIComponent(accountKey)}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Gagal memuat postingan");
+    const posts = data.posts || [];
+    if (!posts.length) {
+      listEl.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;">Belum ada postingan di akun ini.</div>`;
+      return;
+    }
+    listEl.innerHTML = "";
+    posts.forEach((post) => {
+      const row = document.createElement("div");
+      row.className = "job-card";
+      row.style.cssText = "background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;";
+      row.innerHTML = `
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">${escapeHtml(String(post.timestamp || "").slice(0, 10))} • ${escapeHtml(post.media_type || "")}</div>
+          <div style="font-size:0.85rem;white-space:pre-wrap;word-break:break-word;">${escapeHtml(post.text || "(Tanpa teks)")}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          ${post.permalink ? `<a href="${escapeHtml(post.permalink)}" target="_blank" class="btn-icon" style="padding:5px 10px;font-size:0.78rem;text-decoration:none;">Buka</a>` : ""}
+          <button type="button" class="btn-icon th-del-btn" style="padding:5px 10px;font-size:0.78rem;cursor:pointer;color:#fca5a5;border-color:rgba(239,68,68,0.4);">Hapus</button>
+        </div>
+      `;
+      row.querySelector(".th-del-btn").onclick = async () => {
+        if (!confirm("Hapus postingan ini dari Threads?")) return;
+        try {
+          const r = await fetch(`/api/affiliate/threads/posts/${encodeURIComponent(post.id)}?account=${encodeURIComponent(accountKey)}`, { method: "DELETE" });
           const d = await r.json();
           if (!r.ok) throw new Error(d.detail || "Gagal hapus");
           row.remove();

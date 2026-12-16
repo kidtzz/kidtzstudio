@@ -82,7 +82,13 @@ def _scrape_shopee_media(url: str, chrome_profile: str = "") -> dict[str, Any]:
 
                     const ogImg = document.querySelector('meta[property="og:image"]')?.content || "";
                     const imgs = Array.from(document.querySelectorAll("img"))
-                        .map(img => img.src || img.getAttribute("data-src") || "")
+                        .filter(img => {
+                            const rect = img.getBoundingClientRect();
+                            if (rect.top > 850 || rect.left > 650 || rect.width < 60 || rect.height < 60) return false;
+                            if (img.closest('[class*="rating"], [class*="review"], [class*="comment"]')) return false;
+                            return true;
+                        })
+                        .map(img => (img.src || img.getAttribute("data-src") || "").replace(/_tn(?=\.[a-z]+$|$)/i, ""))
                         .filter(src => src.startsWith("http") && (src.includes("susercontent") || src.includes("shopee")));
 
                     const uniqueImgs = Array.from(new Set([ogImg, ...imgs].filter(Boolean)));
@@ -168,7 +174,8 @@ def _build_caption_and_community(title: str, custom_note: str) -> tuple[str, str
             "Aturan:\n"
             "- Bahasa Indonesia santai sehari-hari, huruf kecil semua atau acak gpp, ada singkatan/typo ringan yg natural (kyk 'bgt', 'yg', 'udah', 'nih', 'tp', 'beneran').\n"
             "- Tanda baca (titik, koma) JANGAN rapi—buat berantakan/acak seperti orang ngetik cepat di HP (kadang tanpa titik, kadang koma doang, kadang langsung enter).\n"
-            "- Bagi jadi 2-3 paragraf pendek (pisahkan dengan baris kosong) agar enak dibaca di Threads, total sekitar 4-5 kalimat.\n"
+            "- JANGAN pernah pakai kata 'jujurly' atau kata pembuka yang klise.\n"
+            "- Bagi jadi 1-2 paragraf pendek aja (total 2-3 kalimat singkat), jangan panjang-panjang.\n"
             "- JANGAN taruh URL/link dan JANGAN tulis ajakan seperti 'cek komentar', 'link di komen', atau 'klik link'.\n"
             "- JANGAN pakai hashtag sama sekali.\n"
             "- Analisa juga produk ini paling cocok masuk ke Community / Topik Threads apa (1 nama topik singkat, misal: 'Outfit Pria', 'Skincare & Beauty', 'Home Living', 'Gadget & Tech', dll).\n\n"
@@ -190,14 +197,17 @@ def _build_caption_and_community(title: str, custom_note: str) -> tuple[str, str
     except Exception:
         pass
 
-    short_name = clean_title.split("|")[0].split("-")[0].strip()[:60]
+    import random as _random
+    short_name = clean_title.split("|")[0].split("-")[0].strip()[:60].lower()
     note_part = f"{custom_note.strip()} " if custom_note else ""
-    fallback_cap = (
-        f"jujurly baru nemu {short_name.lower()} yg lumayan kepake bgt buat sehari hari. "
-        f"awalnya sempet ragu sih, tapi pas udah dicoba ternyata bahannya oke dan nyaman dipake. "
-        f"{note_part}lumayan banget buat yg lagi nyari solusi simpel tanpa ribet."
-    )
-    return fallback_cap, "Rekomendasi Produk"
+    templates = [
+        f"kemarin sempet pusing nyari yg pas buat harian, akhirnya nemu {short_name} ini\n\n{note_part}ternyata kepake bgt dan ga ribet sama sekali",
+        f"baru ngeh ternyata {short_name} ini ngebantu bgt sih\n\n{note_part}awalnya iseng doang tp skrg malah jadi andalan tiap hari",
+        f"buat yg sering ribet sama urusan harian, coba deh lirik {short_name} ini\n\n{note_part}simpel tp beneran berasa bedanya pas udah dipake",
+        f"tadinya males bgt nyari ginian, eh ketemu {short_name} yg ternyata oke jg\n\n{note_part}lumayan bgt buat solusi cepet tanpa pusing",
+        f"iseng nyobain {short_name} gara2 butuh cepet\n\n{note_part}eh malah cocok bgt dan nyaman dipake terus",
+    ]
+    return _random.choice(templates), "Rekomendasi Produk"
 
 
 def run(input_data: dict[str, Any], job: Job) -> dict[str, Any]:
