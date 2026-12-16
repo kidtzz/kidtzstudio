@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import threading
 import urllib.request
 from pathlib import Path
 from typing import Any
 
 from core.job_queue import Job
+
+_PROFILE_LOCK = threading.Lock()
 
 NAME = "Shopee Content"
 DESCRIPTION = "Ambil foto/video dari link Shopee dan buat konten + caption siap upload ke Threads."
@@ -37,12 +40,12 @@ def _scrape_shopee_media(url: str, chrome_profile: str = "") -> dict[str, Any]:
     """Buka link Shopee via Playwright untuk mengambil judul, gambar, dan video produk."""
     from playwright.sync_api import sync_playwright
 
-    with sync_playwright() as p:
+    with _PROFILE_LOCK, sync_playwright() as p:
         ua = (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         )
-        launch_args = ["--disable-blink-features=AutomationControlled"]
+        launch_args = ["--disable-blink-features=AutomationControlled", "--window-position=-2400,-2400"]
         if chrome_profile:
             context = p.chromium.launch_persistent_context(
                 user_data_dir=chrome_profile,
@@ -266,6 +269,18 @@ def run(input_data: dict[str, Any], job: Job) -> dict[str, Any]:
     first["gallery"] = gallery
     first["source_gallery"] = source_gallery
     first["shopee_url"] = shopee_url
+
+    webhook_file = Path(__file__).resolve().parent.parent.parent / "credentials" / "sheets_webhook.txt"
+    if webhook_file.exists():
+        webhook_url = webhook_file.read_text(encoding="utf-8").strip()
+        if webhook_url:
+            try:
+                import json as _json
+                data = _json.dumps({"url": shopee_url}).encode("utf-8")
+                req = urllib.request.Request(webhook_url, data=data, headers={"Content-Type": "application/json"}, method="POST")
+                urllib.request.urlopen(req, timeout=10).read()
+            except Exception:
+                pass
 
     job.update(100, "Selesai!")
     return {"videos": [first]}

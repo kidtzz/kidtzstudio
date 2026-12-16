@@ -365,8 +365,8 @@ def run(input_data: dict[str, Any], job: Job) -> dict[str, Any]:
                 continue
 
             moment = _pick_best_moment(sentences, float(chunk_seconds))
-            if moment.get("hook_score", 0) < 4:
-                job.log(f"Segmen {idx + 1} dilewati (skor {moment.get('hook_score', 0)}/10 < 4)")
+            if moment.get("hook_score", 0) < 7:
+                job.log(f"Segmen {idx + 1} dilewati (skor {moment.get('hook_score', 0)}/10 < 7)")
                 continue
             clip_idx = len(videos) + 1
             ass_path = job.output_dir / f"live_{clip_idx}.ass"

@@ -135,7 +135,7 @@ function renderLiveQueue() {
 
   const appendQueueCard = (item) => {
     const j = item.data || { id: item.jobId, module_name: item.moduleId, status: "queued", progress: 0, stage: "Menunggu..." };
-    const src = j.input_data?.source_title || j.input_data?.url || j.input_data?.product_name || j.input_data?.topic || j.id;
+    const src = j.result?.videos?.[0]?.title || j.input_data?.source_title || j.input_data?.url || j.input_data?.product_name || j.input_data?.topic || j.id;
     const card = document.createElement("div");
     card.className = "status-box";
     card.style.marginTop = "0";
@@ -188,7 +188,7 @@ setInterval(async () => {
     try {
       const r = await fetch(`/api/jobs/${item.jobId}`);
       if (r.ok) item.data = await r.json();
-    } catch (_) {}
+    } catch (_) { }
   }
   saveQueue();
   if (!openDetailJobId) renderLiveQueue();
@@ -292,17 +292,17 @@ function renderTopTabs(group, activeKey) {
 
   const tabs = group === "clippers"
     ? [
-        { key: "dashboard", label: "Dashboard", action: () => { renderTopTabs("clippers", "dashboard"); showAnalytics(); } },
-        { key: "youtube_clips", label: "YouTube Clips", action: () => { renderTopTabs("clippers", "youtube_clips"); selectModule("youtube_clips"); } },
-        { key: "live_clipper", label: "Live Clippers", action: () => { renderTopTabs("clippers", "live_clipper"); selectModule("live_clipper"); } },
-        { key: "schedule", label: "Auto Schedule", action: () => { renderTopTabs("clippers", "schedule"); showSchedule(); } },
-        { key: "history", label: "Riwayat", action: () => { renderTopTabs("clippers", "history"); showHistory(); } },
-      ]
+      { key: "dashboard", label: "Dashboard", action: () => { renderTopTabs("clippers", "dashboard"); showAnalytics(); } },
+      { key: "youtube_clips", label: "YouTube Clips", action: () => { renderTopTabs("clippers", "youtube_clips"); selectModule("youtube_clips"); } },
+      { key: "live_clipper", label: "Live Clippers", action: () => { renderTopTabs("clippers", "live_clipper"); selectModule("live_clipper"); } },
+      { key: "schedule", label: "Auto Schedule", action: () => { renderTopTabs("clippers", "schedule"); showSchedule(); } },
+      { key: "history", label: "Riwayat", action: () => { renderTopTabs("clippers", "history"); showHistory(); } },
+    ]
     : [
-        { key: "dashboard", label: "Dashboard", action: () => { renderTopTabs("affiliate", "dashboard"); showAffiliateDashboard(); } },
-        { key: "content", label: "Content", action: () => { renderTopTabs("affiliate", "content"); selectModule("shopee_threads"); } },
-        { key: "history", label: "History", action: () => { renderTopTabs("affiliate", "history"); showShopeeHistory(); } },
-      ];
+      { key: "dashboard", label: "Dashboard", action: () => { renderTopTabs("affiliate", "dashboard"); showAffiliateDashboard(); } },
+      { key: "content", label: "Content", action: () => { renderTopTabs("affiliate", "content"); selectModule("shopee_threads"); } },
+      { key: "history", label: "History", action: () => { renderTopTabs("affiliate", "history"); showShopeeHistory(); } },
+    ];
 
   bar.innerHTML = "";
   tabs.forEach((t) => {
@@ -344,8 +344,9 @@ function showAffiliateDashboard() {
   panel.classList.remove("hidden");
   panel.style.cssText = "grid-column:1 / -1;width:100%;padding:20px;display:flex;flex-direction:column;gap:14px;";
   panel.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
       <strong style="font-size:1rem;">Monitoring Akun Affiliate</strong>
+      <button type="button" id="btn-shopee-login" class="btn-download" style="margin:0;padding:6px 14px;font-size:0.82rem;cursor:pointer;">Generate Shoope Login</button>
     </div>
     <div style="font-size:0.82rem;color:var(--muted);font-weight:600;">Instagram</div>
     <div id="affiliate-ig-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;">
@@ -356,6 +357,21 @@ function showAffiliateDashboard() {
       <div style="color:var(--muted);font-size:0.85rem;">Memuat data Facebook Page...</div>
     </div>
   `;
+  document.getElementById("btn-shopee-login")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = "Membuka Chrome...";
+    try {
+      const r = await fetch("/api/affiliate/shopee/login", { method: "POST" });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || "Gagal membuka browser");
+      btn.textContent = "Chrome Terbuka (Login lalu tutup)";
+    } catch (err) {
+      alert(err.message);
+      btn.disabled = false;
+      btn.textContent = "Login Shopee (Browser)";
+    }
+  });
   (async () => {
     const grid = document.getElementById("affiliate-ig-grid");
     if (!grid) return;
@@ -513,7 +529,7 @@ async function loadModuleHistory(moduleId) {
   }
   el.innerHTML = `<p class="sidebar-label" style="margin:4px 0 0;">RIWAYAT ${escapeHtml(moduleId.toUpperCase())}</p>`;
   jobs.slice(0, 5).forEach((j) => {
-    const src = j.input_data?.source_title || j.input_data?.url || j.input_data?.product_name || j.input_data?.topic || j.id;
+    const src = j.result?.videos?.[0]?.title || j.input_data?.source_title || j.input_data?.url || j.input_data?.product_name || j.input_data?.topic || j.id;
     const row = document.createElement("div");
     row.className = "status-box";
     row.style.marginTop = "0";
@@ -787,15 +803,15 @@ function renderResults(videos, jobId) {
       : "";
     const regenBtns = v.scenes_count
       ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">${Array.from(
-          { length: v.scenes_count },
-          (_, i) =>
-            `<button type="button" class="btn-download" style="background:#475569;border:none;cursor:pointer;font-size:0.75rem;padding:4px 8px;" onclick="regenScene(${i}, this)">Regen Scene ${i + 1}</button>`
-        ).join("")}</div>`
+        { length: v.scenes_count },
+        (_, i) =>
+          `<button type="button" class="btn-download" style="background:#475569;border:none;cursor:pointer;font-size:0.75rem;padding:4px 8px;" onclick="regenScene(${i}, this)">Regen Scene ${i + 1}</button>`
+      ).join("")}</div>`
       : "";
     const ytBtn = v.youtube_url
       ? `<a class="btn-download" style="background:#16a34a;color:#fff;" href="${escapeHtml(v.youtube_url)}" target="_blank">✓ Uploaded (Buka Shorts)</a>`
       : (jid
-          ? `<div style="display:flex;gap:6px;margin-top:4px;">
+        ? `<div style="display:flex;gap:6px;margin-top:4px;">
                <select class="yt-account" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:0.82rem;">
                  <option value="akun1">Akun 1</option>
                  <option value="akun2">Akun 2</option>
@@ -803,11 +819,11 @@ function renderResults(videos, jobId) {
                </select>
                <button type="button" class="btn-download yt-upload-btn" style="flex:1;margin-top:0;background:#dc2626;color:#fff;border:none;cursor:pointer;">Upload ke YouTube</button>
              </div>`
-          : "");
+        : "");
     const ttBtn = v.tiktok_uploaded
       ? `<span class="btn-download" style="background:#16a34a;color:#fff;">✓ Sent to TikTok Draft</span>`
       : (jid
-          ? `<div style="display:flex;gap:6px;margin-top:4px;">
+        ? `<div style="display:flex;gap:6px;margin-top:4px;">
                <select class="tt-account" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:0.82rem;">
                  <option value="akun1">Akun 1</option>
                  <option value="akun2">Akun 2</option>
@@ -815,12 +831,12 @@ function renderResults(videos, jobId) {
                </select>
                <button type="button" class="btn-download" style="flex:1;margin-top:0;background:#0f172a;color:#fff;border:1px solid var(--border);cursor:pointer;" onclick="uploadTikTok('${jid}', '${escapeHtml(v.filename)}', this)">Upload ke TikTok</button>
              </div>`
-          : "");
+        : "");
     const isShopeeThreads = activeModule?.id === "shopee_threads" || Array.isArray(v.gallery);
     const threadsBtn = v.threads_uploaded
       ? `<span class="btn-download" style="background:#16a34a;color:#fff;margin-top:4px;">✓ Uploaded to Threads</span>`
       : (jid && isShopeeThreads
-          ? `<textarea class="threads-caption-edit" rows="4" style="width:100%;margin-top:6px;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:0.8rem;resize:vertical;">${escapeHtml(v.caption || "")}</textarea>
+        ? `<textarea class="threads-caption-edit" rows="4" style="width:100%;margin-top:6px;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:0.8rem;resize:vertical;">${escapeHtml(v.caption || "")}</textarea>
              <div style="display:flex;gap:6px;margin-top:4px;">
                <select class="threads-account" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:0.82rem;">
                  <option value="Valeriexxin" ${v.account === "Valeriexxin" ? "selected" : ""}>Valeriexxin</option>
@@ -830,8 +846,8 @@ function renderResults(videos, jobId) {
                <button type="button" class="btn-download" style="flex:1;margin-top:0;background:#111;color:#fff;border:1px solid var(--border);cursor:pointer;" onclick="uploadThreads('${jid}', '${escapeHtml(v.filename)}', this)">Upload ke Threads</button>
              </div>
              ${v.ig_uploaded
-               ? `<span class="btn-download" style="background:#16a34a;color:#fff;margin-top:4px;">✓ Uploaded to Instagram</span>`
-               : `<div style="display:flex;gap:6px;margin-top:4px;">
+          ? `<span class="btn-download" style="background:#16a34a;color:#fff;margin-top:4px;">✓ Uploaded to Instagram</span>`
+          : `<div style="display:flex;gap:6px;margin-top:4px;">
                     <select class="aff-ig-account" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:0.82rem;">
                       <option value="Valeriexxin">cheriexlim</option>
                       <option value="Keiraxkit">keiraxkit</option>
@@ -839,14 +855,14 @@ function renderResults(videos, jobId) {
                     <button type="button" class="btn-download" style="flex:1;margin-top:0;background:linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888);color:#fff;border:none;cursor:pointer;" onclick="uploadAffiliateIG('${jid}', '${escapeHtml(v.filename)}', this)">Upload ke Instagram</button>
                   </div>`}
              ${v.fb_uploaded
-               ? `<span class="btn-download" style="background:#16a34a;color:#fff;margin-top:4px;">✓ Uploaded to Facebook</span>`
-               : `<div style="display:flex;gap:6px;margin-top:4px;">
+          ? `<span class="btn-download" style="background:#16a34a;color:#fff;margin-top:4px;">✓ Uploaded to Facebook</span>`
+          : `<div style="display:flex;gap:6px;margin-top:4px;">
                     <select class="aff-fb-page" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:0.82rem;">
                       <option value="Fashion & Styles">Fashion &amp; Styles</option>
                     </select>
                     <button type="button" class="btn-download" style="flex:1;margin-top:0;background:#1877f2;color:#fff;border:none;cursor:pointer;" onclick="uploadAffiliateFB('${jid}', '${escapeHtml(v.filename)}', this)">Upload ke Facebook</button>
                   </div>`}`
-          : "");
+        : "");
     const hookBadge = v.hook_score
       ? `<span class="badge" style="align-self:flex-start;">Hook ${escapeHtml(v.hook_score)}/10</span>`
       : "";
@@ -1239,7 +1255,7 @@ async function loadConnectedAccounts() {
         </div>
       </div>
     `;
-  } catch (_) {}
+  } catch (_) { }
 }
 
 async function loadYouTubeAnalytics() {
@@ -1576,7 +1592,7 @@ async function loadMonitorNotifications(triggerDesktop = false) {
     notifs.forEach((n) => _lastNotifIds.add(n.id));
 
     window._latestMonitorNotifs = notifs;
-  } catch (_) {}
+  } catch (_) { }
 }
 
 window.openChannelNotifs = function (channelName) {
@@ -1659,7 +1675,7 @@ window.useNotifInClips = function (url, isLive = false) {
     const drafts = JSON.parse(localStorage.getItem("vidforge_drafts") || "{}");
     drafts[modId] = { ...(drafts[modId] || {}), url };
     localStorage.setItem("vidforge_drafts", JSON.stringify(drafts));
-  } catch (_) {}
+  } catch (_) { }
   selectModule(modId);
   const fill = () => {
     const urlInput = moduleFormEl?.elements?.["url"] || moduleFormEl?.querySelector("input");
@@ -1736,7 +1752,7 @@ async function persistMonitorSettings(msg = "Tersimpan!") {
   if (statusEl) statusEl.textContent = msg;
   fetch("/api/monitor/check", { method: "POST" })
     .then(() => loadMonitorNotifications(true))
-    .catch(() => {});
+    .catch(() => { });
 }
 
 window.editMonitorChannel = function (id) {
@@ -1858,7 +1874,7 @@ async function syncQueueFromServer() {
     });
     saveQueue();
     renderLiveQueue();
-  } catch (_) {}
+  } catch (_) { }
 }
 
 document.getElementById("btn-mobile-menu")?.addEventListener("click", () => {
@@ -1911,8 +1927,8 @@ function renderShopeeSheetPanel(moduleId) {
       resultsSectionEl.classList.remove("hidden");
       resultsSectionEl.style.display = "";
       resultsSectionEl.style.gridColumn = "";
-  resultsSectionEl.classList.remove("hidden");
-  resultsSectionEl.style.removeProperty("display");
+      resultsSectionEl.classList.remove("hidden");
+      resultsSectionEl.style.removeProperty("display");
       resultsSectionEl.style.maxHeight = "";
       resultsSectionEl.style.overflowY = "";
     }

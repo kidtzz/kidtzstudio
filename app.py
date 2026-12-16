@@ -370,8 +370,30 @@ def get_affiliate_fb_stats() -> dict[str, Any]:
                 data = _json.loads(resp.read().decode("utf-8"))
             results.append({"label": name, **data})
         except Exception as exc:
-            results.append({"label": name, "id": pid, "error": str(exc)})
+            try:
+                url = f"https://graph.facebook.com/v21.0/{pid}?fields=id,name&access_token={tok}"
+                with _req.urlopen(url, timeout=15) as resp:
+                    data = _json.loads(resp.read().decode("utf-8"))
+                results.append({"label": name, **data})
+            except Exception as exc2:
+                results.append({"label": name, "id": pid, "error": str(exc2)})
     return {"pages": results}
+
+
+@app.post("/api/affiliate/shopee/login")
+def open_shopee_login() -> dict[str, Any]:
+    import os
+    import subprocess
+    from pathlib import Path
+
+    profile_dir = str((Path(__file__).resolve().parent / "data" / "shopee_chrome_profile").resolve())
+    chrome_paths = [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    ]
+    chrome_exe = next((p for p in chrome_paths if os.path.exists(p)), "chrome")
+    subprocess.Popen([chrome_exe, f"--user-data-dir={profile_dir}", "https://shopee.co.id/buyer/login"])
+    return {"ok": True, "message": "Chrome normal dibuka. Silakan login Shopee lalu tutup jendelanya."}
 
 
 @app.get("/api/affiliate/facebook/posts")
