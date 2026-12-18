@@ -12,6 +12,18 @@ let openDetailJobId = null;
 btnBackJobEl.onclick = () => {
   openDetailJobId = null;
   jobDetailSectionEl.classList.add("hidden");
+  const subBtn2 = moduleFormEl?.querySelector('button[type="submit"]');
+  if (subBtn2) subBtn2.textContent = "Generate";
+  if (moduleFormEl) {
+    moduleFormEl.onsubmit = (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const url = (moduleFormEl.elements["shopee_url"]?.value || "").trim();
+      if (!url) return;
+      const sep = url.includes("#") ? "&" : "#";
+      window.open(`${url}${sep}kidtz_url=${encodeURIComponent(url)}`, "_blank");
+    };
+  }
   workspaceEl.classList.remove("hidden");
   resultsSectionEl.classList.toggle("hidden", activeQueue.length === 0);
 };
@@ -300,7 +312,7 @@ function renderTopTabs(group, activeKey) {
     ]
     : [
       { key: "dashboard", label: "Dashboard", action: () => { renderTopTabs("affiliate", "dashboard"); showAffiliateDashboard(); } },
-      { key: "content", label: "Content", action: () => { renderTopTabs("affiliate", "content"); selectModule("shopee_threads"); } },
+      { key: "content", label: "Content", action: () => { renderTopTabs("affiliate", "content"); selectModule("shoope_content"); } },
       { key: "history", label: "History", action: () => { renderTopTabs("affiliate", "history"); showShopeeHistory(); } },
     ];
 
@@ -497,6 +509,7 @@ function showAffiliateDashboard() {
             </div>
             <div style="display:flex;gap:14px;font-size:0.82rem;color:var(--muted);">
               <span><strong style="color:var(--text);">${t.followers_count ?? "-"}</strong> Followers</span>
+              <span><strong style="color:var(--text);">${t.posts_count ?? "-"}</strong> Posts</span>
             </div>
           `;
           card.onclick = () => openThreadsAccountViewer(t.label, `@${t.username || t.label}`);
@@ -522,7 +535,7 @@ function saveCurrentDraft() {
 
 function selectModule(moduleId) {
   document.getElementById("affiliate-dashboard-panel")?.remove();
-  if (moduleId === "shopee_threads") renderTopTabs("affiliate", "content");
+  if (moduleId === "shoope_content" || moduleId === "shopee_threads") renderTopTabs("affiliate", "content");
   else renderTopTabs("clippers", moduleId);
   saveCurrentDraft();
   localStorage.setItem("vidforge_last_view", `module:${moduleId}`);
@@ -894,7 +907,7 @@ function renderResults(videos, jobId) {
                <button type="button" class="btn-download" style="flex:1;margin-top:0;background:#0f172a;color:#fff;border:1px solid var(--border);cursor:pointer;" onclick="uploadTikTok('${jid}', '${escapeHtml(v.filename)}', this)">Upload ke TikTok</button>
              </div>`
         : "");
-    const isShopeeThreads = activeModule?.id === "shopee_threads" || Array.isArray(v.gallery);
+    const isShopeeThreads = activeModule?.id === "shoope_content" || activeModule?.id === "shopee_threads" || Array.isArray(v.gallery);
     const threadsBtn = v.threads_uploaded
       ? `<span class="btn-download" style="background:#16a34a;color:#fff;margin-top:4px;">✓ Uploaded to Threads</span>`
       : (jid && isShopeeThreads
@@ -963,6 +976,17 @@ function renderResults(videos, jobId) {
         <div class="video-meta" style="padding:0;display:flex;flex-direction:column;gap:10px;min-width:0;max-width:460px;">
           <h4 style="margin:0;font-size:1rem;line-height:1.4;">${escapeHtml(v.title || v.filename)}</h4>
           <div class="hashtags" style="margin:0;">${escapeHtml(v.hashtags || "")}</div>
+          <label style="font-size:0.78rem;color:var(--muted);margin-bottom:-4px;">Teks Hook Slide 1 (maks 8 kata):</label>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <input type="text" class="hook-slide-text" value="${escapeHtml(v.hook_text || "")}" placeholder="Teks hook di gambar..." style="flex:1;min-width:160px;padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:0.8rem;" />
+            <select class="hook-slide-style" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:0.8rem;">
+              <option value="warm_cream" ${v.hook_style === "warm_cream" ? "selected" : ""}>Warm Cream</option>
+              <option value="dark_navy" ${v.hook_style === "dark_navy" ? "selected" : ""}>Dark Navy</option>
+              <option value="sage_green" ${v.hook_style === "sage_green" ? "selected" : ""}>Sage Green</option>
+              <option value="terracotta" ${v.hook_style === "terracotta" ? "selected" : ""}>Terracotta</option>
+            </select>
+            <button type="button" class="btn-icon" style="padding:6px 10px;font-size:0.78rem;cursor:pointer;" onclick="regenHookSlide('${jid}', this)">Buat Ulang Slide</button>
+          </div>
           <label style="font-size:0.78rem;color:var(--muted);margin-bottom:-4px;">Caption (bisa diedit sebelum upload):</label>
           ${threadsBtn}
         </div>
@@ -1987,7 +2011,14 @@ window.uploadThreads = async function (jobId, filename, btn) {
     if (!res.ok) throw new Error(data.detail || "Upload gagal");
     btn.outerHTML = `<span class="btn-download" style="flex:1;margin-top:0;background:#16a34a;color:#fff;text-align:center;">✓ Uploaded (${escapeHtml(account)})</span>`;
   } catch (err) {
-    alert("Threads upload gagal: " + err.message);
+    let errBox = meta?.querySelector(".threads-err-box");
+    if (!errBox && meta) {
+      errBox = document.createElement("div");
+      errBox.className = "threads-err-box";
+      errBox.style.cssText = "margin-top:6px;padding:8px;border-radius:6px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.35);color:#fca5a5;font-size:0.75rem;word-break:break-word;user-select:text;";
+      meta.appendChild(errBox);
+    }
+    if (errBox) errBox.textContent = "Threads upload gagal: " + err.message;
     btn.disabled = false;
     btn.textContent = origText;
   }
@@ -1998,8 +2029,23 @@ function renderShopeeSheetPanel(moduleId) {
   const existing = document.getElementById("shopee-sheet-panel");
   if (existing) existing.remove();
 
-  if (moduleId !== "shopee_threads") {
-    workspaceEl.classList.remove("hidden");
+  if (moduleId !== "shoope_content" && moduleId !== "shopee_threads") {
+    const subBtn = moduleFormEl?.querySelector('button[type="submit"]');
+    if (subBtn) subBtn.textContent = "Buat Video";
+    if (moduleFormEl) moduleFormEl.onsubmit = null;
+    const subBtn2 = moduleFormEl?.querySelector('button[type="submit"]');
+  if (subBtn2) subBtn2.textContent = "Generate";
+  if (moduleFormEl) {
+    moduleFormEl.onsubmit = (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const url = (moduleFormEl.elements["shopee_url"]?.value || "").trim();
+      if (!url) return;
+      const sep = url.includes("#") ? "&" : "#";
+      window.open(`${url}${sep}kidtz_url=${encodeURIComponent(url)}`, "_blank");
+    };
+  }
+  workspaceEl.classList.remove("hidden");
     workspaceEl.style.removeProperty("grid-template-columns");
     if (moduleFormEl) moduleFormEl.classList.remove("hidden");
     if (resultsSectionEl) {
@@ -2014,6 +2060,18 @@ function renderShopeeSheetPanel(moduleId) {
     return;
   }
 
+  const subBtn2 = moduleFormEl?.querySelector('button[type="submit"]');
+  if (subBtn2) subBtn2.textContent = "Generate";
+  if (moduleFormEl) {
+    moduleFormEl.onsubmit = (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const url = (moduleFormEl.elements["shopee_url"]?.value || "").trim();
+      if (!url) return;
+      const sep = url.includes("#") ? "&" : "#";
+      window.open(`${url}${sep}kidtz_url=${encodeURIComponent(url)}`, "_blank");
+    };
+  }
   workspaceEl.classList.remove("hidden");
   workspaceEl.style.removeProperty("grid-template-columns");
   if (moduleFormEl) moduleFormEl.classList.remove("hidden");
@@ -2185,7 +2243,7 @@ async function showShopeeHistory() {
     const allJobs = jobsRes.ok ? await jobsRes.json() : [];
     const shopeeJobs = allJobs.filter((j) => {
       const mod = String(j.module_id || j.module || j.module_name || "").toLowerCase();
-      return mod.includes("shopee") || mod.includes("affiliate");
+      return mod.includes("shopee") || mod.includes("shoope") || mod.includes("affiliate");
     });
     const totalBytes = shopeeJobs.reduce((acc, j) => acc + (j.size_bytes || 0), 0);
 
@@ -2341,22 +2399,48 @@ async function openFacebookPageManager(pageKey, pageTitle) {
           <button type="button" class="btn-icon fb-del-btn" style="padding:5px 10px;font-size:0.78rem;cursor:pointer;color:#fca5a5;border-color:rgba(239,68,68,0.4);">Hapus</button>
         </div>
       `;
-      row.querySelector(".fb-edit-btn").onclick = async () => {
-        const nextMsg = prompt("Edit caption postingan:", post.message || "");
-        if (nextMsg === null) return;
-        try {
-          const r = await fetch(`/api/affiliate/facebook/posts/${encodeURIComponent(post.id)}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ page_name: pageKey, message: nextMsg }),
-          });
-          const d = await r.json();
-          if (!r.ok) throw new Error(d.detail || "Gagal update");
-          post.message = nextMsg;
-          row.querySelector(".fb-post-msg").textContent = nextMsg || "(Tanpa caption)";
-        } catch (err) {
-          alert("Edit gagal: " + err.message);
-        }
+      row.querySelector(".fb-edit-btn").onclick = () => {
+        const msgEl = row.querySelector(".fb-post-msg");
+        if (!msgEl || row.querySelector(".fb-inline-edit")) return;
+        const wrap = document.createElement("div");
+        wrap.className = "fb-inline-edit";
+        wrap.style.cssText = "margin-top:6px;display:flex;flex-direction:column;gap:6px;";
+        wrap.innerHTML = `
+          <textarea rows="5" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:0.84rem;resize:vertical;">${escapeHtml(post.message || "")}</textarea>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn-download fb-save-btn" style="margin:0;padding:5px 14px;font-size:0.78rem;cursor:pointer;">Simpan</button>
+            <button type="button" class="btn-icon fb-cancel-btn" style="padding:5px 12px;font-size:0.78rem;cursor:pointer;">Batal</button>
+          </div>
+        `;
+        msgEl.style.display = "none";
+        msgEl.parentElement.appendChild(wrap);
+        wrap.querySelector(".fb-cancel-btn").onclick = () => {
+          wrap.remove();
+          msgEl.style.display = "";
+        };
+        wrap.querySelector(".fb-save-btn").onclick = async () => {
+          const nextMsg = wrap.querySelector("textarea").value;
+          const saveBtn = wrap.querySelector(".fb-save-btn");
+          saveBtn.disabled = true;
+          saveBtn.textContent = "Menyimpan...";
+          try {
+            const r = await fetch(`/api/affiliate/facebook/posts/${encodeURIComponent(post.id)}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ page_name: pageKey, message: nextMsg }),
+            });
+            const d = await r.json();
+            if (!r.ok) throw new Error(d.detail || "Gagal update");
+            post.message = nextMsg;
+            msgEl.textContent = nextMsg || "(Tanpa caption)";
+            wrap.remove();
+            msgEl.style.display = "";
+          } catch (err) {
+            alert("Edit gagal: " + err.message);
+            saveBtn.disabled = false;
+            saveBtn.textContent = "Simpan";
+          }
+        };
       };
       row.querySelector(".fb-del-btn").onclick = async () => {
         if (!confirm("Hapus postingan ini dari Facebook Page?")) return;
@@ -2492,3 +2576,27 @@ async function openThreadsAccountViewer(accountKey, accountTitle) {
     listEl.innerHTML = `<div style="color:#ef4444;font-size:0.85rem;">${escapeHtml(err.message)}</div>`;
   }
 }
+
+window.regenHookSlide = async function (jobId, btn) {
+  const card = btn.closest(".video-card");
+  const hookText = card?.querySelector(".hook-slide-text")?.value || "";
+  const style = card?.querySelector(".hook-slide-style")?.value || "warm_cream";
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Membuat...";
+  try {
+    const res = await fetch("/api/affiliate/hook-slide/regenerate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ job_id: jobId, hook_text: hookText, style }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Gagal buat ulang slide");
+    if (typeof openJobDetail === "function") openJobDetail(jobId);
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = orig;
+  }
+};

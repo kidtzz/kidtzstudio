@@ -421,7 +421,7 @@ def get_affiliate_fb_stats() -> dict[str, Any]:
 def ingest_shopee_from_browser(payload: dict[str, Any]) -> dict[str, Any]:
     import uuid
     from pathlib import Path
-    from modules.shopee_threads.module import _build_caption_and_community, _download_file
+    from modules.shoope_content.module import _build_caption_and_community, _download_file
 
     shopee_url = str(payload.get("url") or "").strip()
     title = str(payload.get("title") or "Produk Shopee").strip()
@@ -476,15 +476,19 @@ def ingest_shopee_from_browser(payload: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="Gagal mengunduh media dari URL yang dikirim.")
 
     first = results[0]
-    first["gallery"] = [r["url"] for r in results]
-    first["source_gallery"] = [r["source_url"] for r in results if r.get("source_url")]
+    gallery = [r["url"] for r in results]
+    source_gallery = [r["source_url"] for r in results if r.get("source_url")]
+    first["hook_text"] = " ".join((caption.split("\n")[0] or title).split()[:7])
+    first["hook_style"] = "warm_cream"
+    first["gallery"] = gallery
+    first["source_gallery"] = source_gallery
     first["shopee_url"] = shopee_url
 
     from core.job_queue import Job, JobStatus
 
     job = Job(
         id=job_id,
-        module_name="shopee_threads",
+        module_name="shoope_content",
         input_data={"url": shopee_url, "source_title": title},
         output_dir=out_dir,
         status=JobStatus.DONE,
@@ -496,6 +500,38 @@ def ingest_shopee_from_browser(payload: dict[str, Any]) -> dict[str, Any]:
     job._persist()
 
     return {"ok": True, "job_id": job_id}
+
+
+@app.post("/api/affiliate/hook-slide/regenerate")
+def regenerate_hook_slide(payload: dict[str, Any]) -> dict[str, Any]:
+    from core.slide_hook import build_hook_slide
+
+    job_id = str(payload.get("job_id") or "").strip()
+    hook_text = str(payload.get("hook_text") or "").strip()
+    style = str(payload.get("style") or "warm_cream").strip()
+
+    job = job_queue.get(job_id)
+    if not job or not job.result or not isinstance(job.result.get("videos"), list) or not job.result["videos"]:
+        raise HTTPException(status_code=404, detail="Job tidak ditemukan.")
+
+    first = job.result["videos"][0]
+    out_dir = settings.output_dir / job_id
+    src_img = next((p for p in sorted(out_dir.glob("img_*.jpg"))), None)
+    if not src_img:
+        raise HTTPException(status_code=400, detail="Foto produk asli tidak ditemukan.")
+
+    hook_path = out_dir / "hook_slide.jpg"
+    build_hook_slide(src_img, hook_path, hook_text, style=style)
+    hook_url = f"/outputs/{job_id}/hook_slide.jpg"
+    gallery = first.get("gallery") or []
+    if not any("hook_slide.jpg" in u for u in gallery):
+        has_video = bool(gallery and gallery[0].endswith(".mp4"))
+        gallery.insert(1 if has_video else 0, hook_url)
+        first["gallery"] = gallery
+    first["hook_text"] = hook_text
+    first["hook_style"] = style
+    job._persist()
+    return {"ok": True, "url": f"{hook_url}?t={int(__import__('time').time())}"}
 
 
 @app.post("/api/affiliate/shopee/login")
@@ -563,12 +599,26 @@ def get_affiliate_threads_stats() -> dict[str, Any]:
             url = f"https://graph.threads.net/v1.0/{uid}?fields=id,username,followers_count&access_token={tok}"
             with _req.urlopen(url, timeout=15, context=_ssl_ctx) as resp:
                 data = _json.loads(resp.read().decode("utf-8"))
+            try:
+                p_url = f"https://graph.threads.net/v1.0/{uid}/threads?fields=id&limit=100&access_token={tok}"
+                with _req.urlopen(p_url, timeout=10, context=_ssl_ctx) as p_resp:
+                    p_data = _json.loads(p_resp.read().decode("utf-8"))
+                data["posts_count"] = len(p_data.get("data", []))
+            except Exception:
+                data["posts_count"] = "-"
             results.append({"label": label, **data})
         except Exception:
             try:
                 url = f"https://graph.threads.net/v1.0/{uid}?fields=id,username&access_token={tok}"
                 with _req.urlopen(url, timeout=15, context=_ssl_ctx) as resp:
                     data = _json.loads(resp.read().decode("utf-8"))
+                try:
+                    p_url = f"https://graph.threads.net/v1.0/{uid}/threads?fields=id&limit=100&access_token={tok}"
+                    with _req.urlopen(p_url, timeout=10, context=_ssl_ctx) as p_resp:
+                        p_data = _json.loads(p_resp.read().decode("utf-8"))
+                    data["posts_count"] = len(p_data.get("data", []))
+                except Exception:
+                    data["posts_count"] = "-"
                 results.append({"label": label, **data})
             except Exception as exc:
                 results.append({"label": label, "id": uid, "error": str(exc)})
@@ -666,6 +716,13 @@ def get_affiliate_ig_stats() -> dict[str, Any]:
             )
             with _req.urlopen(url, timeout=15, context=_ssl_ctx) as resp:
                 data = _json.loads(resp.read().decode("utf-8"))
+            try:
+                p_url = f"https://graph.threads.net/v1.0/{uid}/threads?fields=id&limit=100&access_token={tok}"
+                with _req.urlopen(p_url, timeout=10, context=_ssl_ctx) as p_resp:
+                    p_data = _json.loads(p_resp.read().decode("utf-8"))
+                data["posts_count"] = len(p_data.get("data", []))
+            except Exception:
+                data["posts_count"] = "-"
             results.append({"label": label, **data})
         except Exception as exc:
             results.append({"label": label, "id": uid, "error": str(exc)})
@@ -834,7 +891,7 @@ def upload_to_threads(payload: ThreadsUploadRequest) -> dict[str, Any]:
 
     text = (payload.caption if payload.caption is not None else (target_item.get("caption") or target_item.get("title") or ""))
     full_text = text.strip()
-    media_urls = target_item.get("gallery") or [target_item.get("url")]
+    media_urls = target_item.get("source_gallery") or target_item.get("gallery") or [target_item.get("url")]
     shopee_url = target_item.get("shopee_url") or ""
     reply_text = f"bisa check disini\n{shopee_url}" if shopee_url else ""
     public_base_url = os.environ.get("PUBLIC_BASE_URL", "https://wife-reason-anchor.ngrok-free.dev").strip()
