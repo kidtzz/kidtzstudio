@@ -667,13 +667,16 @@ def _render_clip(
             "merge_output_format": "mp4",
             "outtmpl": str(raw_clip),
             "download_ranges": yt_dlp.utils.download_range_func(None, [(start, end)]),
-            "force_keyframes_at_cuts": True,
+            "force_keyframes_at_cuts": False,
             "ffmpeg_location": ffmpeg_exe,
             "js_runtimes": {"node": {}},
             "remote_components": ["ejs:github"],
             "quiet": True,
             "no_warnings": True,
         }
+        cookies_txt = BASE_DIR / "credentials" / "youtube_cookies.txt"
+        if cookies_txt.exists():
+            dl_opts["cookiefile"] = str(cookies_txt)
         cookie_file = CREDENTIALS_DIR / "cookies_youtube.txt"
         if not cookie_file.exists():
             cookie_file = CREDENTIALS_DIR / "cookies.txt"
@@ -875,7 +878,6 @@ def run(input_data: dict[str, Any], job: Job) -> dict[str, Any]:
                 hook_title=seg["title"],
                 on_progress=job.log,
             )
-
             ass_path.unlink(missing_ok=True)
 
             creator_tag = (

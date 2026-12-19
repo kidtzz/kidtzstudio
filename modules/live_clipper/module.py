@@ -131,7 +131,7 @@ def _transcribe_chunk(
         mp3 = output_dir / f"{chunk_path.stem}.mp3"
         try:
             ffmpeg_helper.run(
-                ["-i", str(chunk_path), "-vn", "-af", "highpass=f=200,lowpass=f=3200,afftdn=nf=-25", "-ar", "16000", "-ac", "1", "-b:a", "32k", str(mp3)]
+                ["-i", str(chunk_path), "-vn", "-af", "highpass=f=120,dynaudnorm", "-ar", "16000", "-ac", "1", "-b:a", "32k", str(mp3)]
             )
             with mp3.open("rb") as f:
                 form: dict[str, Any] = {
@@ -371,6 +371,20 @@ def run(input_data: dict[str, Any], job: Job) -> dict[str, Any]:
             clip_idx = len(videos) + 1
             ass_path = job.output_dir / f"live_{clip_idx}.ass"
             write_word_ass_subtitles(words, moment["start"], moment["end"], ass_path)
+            if "Dialogue:" not in ass_path.read_text(encoding="utf-8", errors="ignore"):
+                try:
+                    tmp_mp3 = job.output_dir / f"_sub2_{clip_idx}.mp3"
+                    ffmpeg_helper.run([
+                        "-ss", str(moment["start"]), "-to", str(moment["end"]),
+                        "-i", str(chunk_path), "-vn", "-ar", "16000", "-ac", "1", "-b:a", "32k", str(tmp_mp3),
+                    ])
+                    _, words2 = _transcribe_chunk(tmp_mp3, language=language)
+                    tmp_mp3.unlink(missing_ok=True)
+                    if words2:
+                        shifted = [{"word": w["word"], "start": w["start"] + moment["start"], "end": w["end"] + moment["start"]} for w in words2]
+                        write_word_ass_subtitles(shifted, moment["start"], moment["end"], ass_path)
+                except Exception:
+                    pass
             if layout == "split_game":
                 ass_txt = ass_path.read_text(encoding="utf-8").replace(",220,1\n", ",640,1\n")
                 ass_path.write_text(ass_txt, encoding="utf-8")
