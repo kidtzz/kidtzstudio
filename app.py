@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import uuid
 import zipfile
@@ -254,7 +255,7 @@ def run_schedule_now() -> dict[str, Any]:
 @app.get("/api/accounts")
 def list_connected_accounts() -> dict[str, list[dict[str, str]]]:
     yt, tt = [], []
-    for acc in ("akun1", "akun2", "akun3"):
+    for acc in ("akun1", "akun2", "akun3", "akun4", "akun5"):
         yt_tok = CREDENTIALS_DIR / (
             "youtube_token.json" if acc == "akun1" else f"youtube_token_{acc}.json"
         )
@@ -436,7 +437,8 @@ def ingest_shopee_from_browser(payload: dict[str, Any]) -> dict[str, Any]:
     out_dir = settings.output_dir / job_id
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    caption, community = _build_caption_and_community(title, custom_note)
+    caption, community, hook_variants = _build_caption_and_community(title, custom_note)
+    default_hook = hook_variants[0]["text"] if hook_variants else ""
     results: list[dict[str, Any]] = []
 
     if video_url:
@@ -450,6 +452,7 @@ def ingest_shopee_from_browser(payload: dict[str, Any]) -> dict[str, Any]:
                 "title": title,
                 "caption": caption,
                 "hashtags": f"Community: {community}" if community else "",
+                "hook_variants": hook_variants,
             })
         except Exception:
             pass
@@ -468,6 +471,7 @@ def ingest_shopee_from_browser(payload: dict[str, Any]) -> dict[str, Any]:
                 "title": title,
                 "caption": caption,
                 "hashtags": f"Community: {community}" if community else "",
+                "hook_variants": hook_variants,
             })
         except Exception:
             continue
@@ -761,6 +765,28 @@ def upload_affiliate_facebook(payload: ThreadsUploadRequest) -> dict[str, Any]:
         )
         target_item["fb_uploaded"] = True
         job._persist()
+        _record_posted_product(f"facebook:{payload.account}", shopee_url or target_item.get("title") or "")
+        if shopee_url:
+            try:
+                import urllib.request
+                webhook_file = CREDENTIALS_DIR / "sheets_webhook.txt"
+                webhook_url = os.environ.get("SHEETS_WEBHOOK_URL", "").strip()
+                if not webhook_url and webhook_file.exists():
+                    webhook_url = webhook_file.read_text(encoding="utf-8").strip()
+                if webhook_url:
+                    topic_tag = (target_item.get("hashtags") or "").replace("Community:", "").strip()
+                    post_id = str(res.get("id") or res.get("post_id") or "")
+                    data = json.dumps({
+                        "url": shopee_url,
+                        "id": post_id,
+                        "topic_tag": topic_tag,
+                        "status_product": "no",
+                    }).encode("utf-8")
+                    req = urllib.request.Request(webhook_url, data=data, headers={"Content-Type": "application/json"}, method="POST")
+                    resp_body = urllib.request.urlopen(req, timeout=10).read().decode("utf-8", errors="replace")
+                    print(f"[Sheets Webhook FB] OK: {resp_body[:120]}")
+            except Exception as wh_exc:
+                print(f"[Sheets Webhook FB] Error: {wh_exc}")
         return res
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -795,6 +821,28 @@ def upload_affiliate_instagram(payload: ThreadsUploadRequest) -> dict[str, Any]:
         )
         target_item["ig_uploaded"] = True
         job._persist()
+        _record_posted_product(f"instagram:{payload.account}", shopee_url or target_item.get("title") or "")
+        if shopee_url:
+            try:
+                import urllib.request
+                webhook_file = CREDENTIALS_DIR / "sheets_webhook.txt"
+                webhook_url = os.environ.get("SHEETS_WEBHOOK_URL", "").strip()
+                if not webhook_url and webhook_file.exists():
+                    webhook_url = webhook_file.read_text(encoding="utf-8").strip()
+                if webhook_url:
+                    topic_tag = (target_item.get("hashtags") or "").replace("Community:", "").strip()
+                    post_id = str(res.get("id") or res.get("post_id") or "")
+                    data = json.dumps({
+                        "url": shopee_url,
+                        "id": post_id,
+                        "topic_tag": topic_tag,
+                        "status_product": "no",
+                    }).encode("utf-8")
+                    req = urllib.request.Request(webhook_url, data=data, headers={"Content-Type": "application/json"}, method="POST")
+                    resp_body = urllib.request.urlopen(req, timeout=10).read().decode("utf-8", errors="replace")
+                    print(f"[Sheets Webhook FB] OK: {resp_body[:120]}")
+            except Exception as wh_exc:
+                print(f"[Sheets Webhook FB] Error: {wh_exc}")
         return res
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -862,18 +910,82 @@ def get_shopee_threads_sheet(
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Gagal membaca Google Sheets: {exc}") from exc
 
+    def _parse_num(val: str) -> float:
+        s = re.sub(r"[^\d.,]", "", str(val or "")).replace(",", ".")
+        if s.count(".") > 1:
+            s = s.replace(".", "")
+        try:
+            return float(s) if s else 0.0
+        except ValueError:
+            return 0.0
+
+    def _score_item(row: dict[str, str]) -> float:
+        import math
+        sales = _parse_num(row.get("sales", "0"))
+        comm = _parse_num(row.get("commission", "0"))
+        comm_rate = _parse_num(row.get("commission_rate", "0"))
+        price = _parse_num(row.get("price", "0"))
+        post_count = _parse_num(row.get("post_count", "0"))
+        status = (row.get("status_product") or "").lower()
+
+        score = 0.0
+        score += min(35.0, math.log10(sales + 1.0) * 10.0)
+        score += min(30.0, comm / 1000.0)
+        score += min(15.0, comm_rate * 1.5)
+        if 20000 <= price <= 300000:
+            score += 10.0
+        elif price > 0:
+            score += 4.0
+        score -= post_count * 5.0
+        if any(bad in status for bad in ("habis", "nonaktif", "sold", "inactive")):
+            score -= 50.0
+        return round(max(0.0, score), 1)
+
     reader = csv.DictReader(io.StringIO(text))
-    items: list[dict[str, str]] = []
+    items: list[dict[str, Any]] = []
     for row in reader:
-        clean_row = { (k or "").strip(): (v or "").strip() for k, v in row.items() if k }
+        clean_row: dict[str, Any] = { (k or "").strip(): (v or "").strip() for k, v in row.items() if k }
         url_val = clean_row.get("offer_link") or clean_row.get("product_link") or clean_row.get("url") or ""
         if not url_val:
             continue
         clean_row["url"] = url_val
         if not clean_row.get("product_name") and clean_row.get("item_name"):
             clean_row["product_name"] = clean_row["item_name"]
+        clean_row["score"] = _score_item(clean_row)
         items.append(clean_row)
+    items.sort(key=lambda x: x.get("score", 0.0), reverse=True)
     return {"items": items}
+
+
+def _posted_history_path() -> Path:
+    p = BASE_DIR / "data" / "affiliate_posted.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def _load_posted_history() -> dict[str, list[str]]:
+    p = _posted_history_path()
+    if not p.exists():
+        return {}
+    try:
+        return json.loads(p.read_text(encoding="utf-8")) or {}
+    except Exception:
+        return {}
+
+
+def _record_posted_product(account_key: str, product_key: str) -> None:
+    if not account_key or not product_key:
+        return
+    data = _load_posted_history()
+    lst = data.setdefault(account_key, [])
+    if product_key not in lst:
+        lst.append(product_key)
+        _posted_history_path().write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+@app.get("/api/affiliate/posted-history")
+def get_affiliate_posted_history() -> dict[str, Any]:
+    return {"posted": _load_posted_history()}
 
 
 @app.post("/api/threads/upload")
@@ -908,6 +1020,7 @@ def upload_to_threads(payload: ThreadsUploadRequest) -> dict[str, Any]:
         )
         target_item["threads_uploaded"] = True
         job._persist()
+        _record_posted_product(f"threads:{payload.account}", shopee_url or target_item.get("title") or "")
 
         webhook_file = CREDENTIALS_DIR / "sheets_webhook.txt"
         webhook_url = os.environ.get("SHEETS_WEBHOOK_URL", "").strip()

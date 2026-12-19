@@ -71,6 +71,8 @@ def publish_to_threads(
     if not acc:
         raise ValueError(f"Akun Threads tidak dikenal: {account}")
 
+    text = text[:500]
+    reply_text = reply_text[:500]
     user_id = acc["user_id"]
     token = acc["token"]
     create_url = f"{GRAPH_BASE}/{user_id}/threads"
@@ -111,6 +113,7 @@ def publish_to_threads(
                 "access_token": token,
             }
             child = _post_form(create_url, child_payload)
+            _wait_container_ready(child["id"], token)
             child_ids.append(child["id"])
         time.sleep(3)
         carousel_payload = {
@@ -125,24 +128,36 @@ def publish_to_threads(
 
     creation_id = container["id"]
     _wait_container_ready(creation_id, token)
-    published = _post_form(
-        publish_url,
-        {"creation_id": creation_id, "access_token": token},
-    )
+    time.sleep(2)
+    try:
+        published = _post_form(
+            publish_url,
+            {"creation_id": creation_id, "access_token": token},
+        )
+    except Exception:
+        time.sleep(4)
+        published = _post_form(
+            publish_url,
+            {"creation_id": creation_id, "access_token": token},
+        )
     post_id = published.get("id")
     if reply_text and post_id:
-        time.sleep(2)
-        reply_container = _post_form(
-            create_url,
-            {
-                "media_type": "TEXT",
-                "text": reply_text,
-                "reply_to_id": post_id,
-                "access_token": token,
-            },
-        )
-        _post_form(
-            publish_url,
-            {"creation_id": reply_container["id"], "access_token": token},
-        )
+        time.sleep(3)
+        try:
+            reply_container = _post_form(
+                create_url,
+                {
+                    "media_type": "TEXT",
+                    "text": reply_text,
+                    "reply_to_id": post_id,
+                    "access_token": token,
+                },
+            )
+            _wait_container_ready(reply_container["id"], token)
+            _post_form(
+                publish_url,
+                {"creation_id": reply_container["id"], "access_token": token},
+            )
+        except Exception:
+            pass
     return {"id": post_id, "account": account}

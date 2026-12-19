@@ -126,11 +126,12 @@ function renderLiveQueue() {
     resultsSectionEl.classList.remove("hidden");
   }
   liveJobsQueueEl.innerHTML = "";
-  const runningItems = filtered.filter((item) => {
+  const ordered = [...filtered].reverse();
+  const runningItems = ordered.filter((item) => {
     const st = item.data?.status || "queued";
     return st === "queued" || st === "running";
   });
-  const finishedItems = filtered.filter((item) => {
+  const finishedItems = ordered.filter((item) => {
     const st = item.data?.status || "queued";
     return st !== "queued" && st !== "running";
   });
@@ -534,7 +535,9 @@ function saveCurrentDraft() {
 
 function selectModule(moduleId) {
   document.getElementById("affiliate-dashboard-panel")?.remove();
+  document.getElementById("yt-clips-subtabs")?.remove();
   if (moduleId === "shoope_content" || moduleId === "shopee_threads") renderTopTabs("affiliate", "content");
+  else if (moduleId === "youtube_clips" || moduleId === "youtube_clips_full") renderTopTabs("clippers", "youtube_clips");
   else renderTopTabs("clippers", moduleId);
   saveCurrentDraft();
   localStorage.setItem("vidforge_last_view", `module:${moduleId}`);
@@ -559,6 +562,26 @@ function selectModule(moduleId) {
 
   moduleTitleEl.textContent = activeModule.name;
   moduleDescEl.textContent = "";
+  if (moduleId === "youtube_clips" || moduleId === "youtube_clips_full") {
+    const subBar = document.createElement("div");
+    subBar.id = "yt-clips-subtabs";
+    subBar.style.cssText = "grid-column:1 / -1;width:100%;align-self:start;display:flex;align-items:center;gap:20px;border-bottom:1px solid var(--border);margin-bottom:8px;padding:0 4px;";
+    [
+      { id: "youtube_clips", label: "Streaming Segmen" },
+      { id: "youtube_clips_full", label: "Download Full (Auto Cleanup)" },
+    ].forEach((sub) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const isSubActive = sub.id === moduleId;
+      btn.textContent = sub.label;
+      btn.style.cssText = `background:none;border:none;border-bottom:2px solid ${isSubActive ? "var(--accent, #a3e635)" : "transparent"};color:${isSubActive ? "var(--text)" : "var(--muted)"};padding:8px 4px;font-size:0.84rem;font-weight:${isSubActive ? "600" : "500"};cursor:pointer;margin-bottom:-1px;`;
+      btn.onclick = () => selectModule(sub.id);
+      subBar.appendChild(btn);
+    });
+    const topBar = document.getElementById("top-tabs-bar");
+    if (topBar) topBar.after(subBar);
+    else workspaceEl.before(subBar);
+  }
   btnUploadCookiesEl.classList.toggle("hidden", moduleId !== "live_clipper");
   const mJob = jobsByModule[moduleId];
   if (!formDraftsByModule[moduleId] && mJob?.data?.input_data) {
@@ -897,6 +920,7 @@ function renderResults(videos, jobId) {
                  <option value="akun1">Akun 1</option>
                  <option value="akun2">Akun 2</option>
                  <option value="akun3">Akun 3</option>
+                <option value="akun4">Akun 4</option>
                </select>
                <button type="button" class="btn-download yt-upload-btn" style="flex:1;margin-top:0;background:#dc2626;color:#fff;border:none;cursor:pointer;">Upload ke YouTube</button>
              </div>`
@@ -909,6 +933,7 @@ function renderResults(videos, jobId) {
                  <option value="akun1">Akun 1</option>
                  <option value="akun2">Akun 2</option>
                  <option value="akun3">Akun 3</option>
+                <option value="akun4">Akun 4</option>
                </select>
                <button type="button" class="btn-download" style="flex:1;margin-top:0;background:#0f172a;color:#fff;border:1px solid var(--border);cursor:pointer;" onclick="uploadTikTok('${jid}', '${escapeHtml(v.filename)}', this)">Upload ke TikTok</button>
              </div>`
@@ -939,8 +964,7 @@ function renderResults(videos, jobId) {
           ? `<span class="btn-download" style="background:#16a34a;color:#fff;margin-top:4px;">✓ Uploaded to Facebook</span>`
           : `<div style="display:flex;gap:6px;margin-top:4px;">
                     <select class="aff-fb-page" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:0.82rem;">
-                      <option value="Fashion & Styles">Fashion &amp; Styles</option>
-                      <option value="Jualan Barang Tech">Jualan Barang Tech</option>
+                      ${(window._fbPagesList || ["Fashion & Styles", "Jualan Barang Tech", "OOTD & Racun Outfit", "Setup & Gadget Unik"]).map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("")}
                     </select>
                     <button type="button" class="btn-download" style="flex:1;margin-top:0;background:#1877f2;color:#fff;border:none;cursor:pointer;" onclick="uploadAffiliateFB('${jid}', '${escapeHtml(v.filename)}', this)">Upload ke Facebook</button>
                   </div>`}`
@@ -982,17 +1006,7 @@ function renderResults(videos, jobId) {
         <div class="video-meta" style="padding:0;display:flex;flex-direction:column;gap:10px;min-width:0;max-width:460px;">
           <h4 style="margin:0;font-size:1rem;line-height:1.4;">${escapeHtml(v.title || v.filename)}</h4>
           <div class="hashtags" style="margin:0;">${escapeHtml(v.hashtags || "")}</div>
-          <label style="font-size:0.78rem;color:var(--muted);margin-bottom:-4px;">Teks Hook Slide 1 (maks 8 kata):</label>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <input type="text" class="hook-slide-text" value="${escapeHtml(v.hook_text || "")}" placeholder="Teks hook di gambar..." style="flex:1;min-width:160px;padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:0.8rem;" />
-            <select class="hook-slide-style" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:0.8rem;">
-              <option value="warm_cream" ${v.hook_style === "warm_cream" ? "selected" : ""}>Warm Cream</option>
-              <option value="dark_navy" ${v.hook_style === "dark_navy" ? "selected" : ""}>Dark Navy</option>
-              <option value="sage_green" ${v.hook_style === "sage_green" ? "selected" : ""}>Sage Green</option>
-              <option value="terracotta" ${v.hook_style === "terracotta" ? "selected" : ""}>Terracotta</option>
-            </select>
-            <button type="button" class="btn-icon" style="padding:6px 10px;font-size:0.78rem;cursor:pointer;" onclick="regenHookSlide('${jid}', this)">Buat Ulang Slide</button>
-          </div>
+          ${Array.isArray(v.hook_variants) && v.hook_variants.length ? `<label style="font-size:0.78rem;color:var(--muted);margin-bottom:-4px;">Pilih Varian Hook:</label><div class="hook-variants-bar" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">${v.hook_variants.map((hv) => `<button type="button" class="btn-icon" style="padding:6px 10px;font-size:0.74rem;cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;" title="${escapeHtml(hv.text || "")}" onclick="const ta=this.closest('.video-meta').querySelector('.threads-caption-input');if(ta){const lines=ta.value.split('\\n');lines[0]=this.dataset.hook||'';ta.value=lines.join('\\n');}" data-hook="${escapeHtml(hv.text || "")}"><strong>${escapeHtml(hv.type || "Varian")}:</strong> ${escapeHtml(hv.text || "")}</button>`).join("")}</div>` : ""}
           <label style="font-size:0.78rem;color:var(--muted);margin-bottom:-4px;">Caption (bisa diedit sebelum upload):</label>
           ${threadsBtn}
         </div>
@@ -1016,6 +1030,7 @@ function renderResults(videos, jobId) {
                    <option value="akun1">Akun 1</option>
                    <option value="akun2">Akun 2</option>
                    <option value="akun3">Akun 3</option>
+                <option value="akun4">Akun 4</option>
                  </select>
                  <button type="button" class="btn-download ig-upload-btn" style="flex:1;margin-top:0;background:linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888);color:#fff;border:none;cursor:pointer;">Upload ke Instagram</button>
                </div>` : "")}

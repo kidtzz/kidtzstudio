@@ -95,8 +95,13 @@ async function loadShopeeSheetItems() {
   if (!grid) return;
   grid.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;">Memuat daftar produk...</div>`;
   try {
-    const res = await fetch(`/api/shopee-threads/sheet?t=${Date.now()}`, { cache: "no-store" });
+    const [res, histRes] = await Promise.all([
+      fetch(`/api/shopee-threads/sheet?t=${Date.now()}`, { cache: "no-store" }),
+      fetch(`/api/affiliate/posted-history?t=${Date.now()}`, { cache: "no-store" }).catch(() => null),
+    ]);
     const data = await res.json();
+    const histData = histRes && histRes.ok ? await histRes.json().catch(() => ({})) : {};
+    const postedMap = histData.posted || {};
     if (!res.ok) throw new Error(data.detail || "Gagal memuat sheet");
     const items = (data.items || []).filter(
       (item) => (item.status_product || "").trim().toLowerCase() === "new"
@@ -114,7 +119,12 @@ async function loadShopeeSheetItems() {
       card.style.cssText = "background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:14px;";
       const pill = (txt, bg, color) =>
         `<span style="font-size:0.71rem;font-weight:500;padding:2px 8px;border-radius:6px;background:${bg};color:${color};">${txt}</span>`;
+      const postedAccounts = Object.entries(postedMap)
+        .filter(([, list]) => Array.isArray(list) && list.some((k) => k === item.url || k === item.product_name || (item.item_id && k.includes(item.item_id))))
+        .map(([acc]) => acc);
       const badges = [
+        item.score !== undefined ? pill(`Skor ${escapeHtml(String(item.score))}`, "rgba(163,230,53,0.18)", "#a3e635") : "",
+        postedAccounts.length ? pill(`Sudah diposting (${escapeHtml(postedAccounts.join(", "))})`, "rgba(239,68,68,0.18)", "#fca5a5") : "",
         item.commission ? pill(`Komisi ${escapeHtml(item.commission)}${item.commission_rate ? ` (${escapeHtml(item.commission_rate)})` : ""}`, "rgba(34,197,94,0.16)", "#86efac") : "",
         item.price ? pill(escapeHtml(item.price), "rgba(59,130,246,0.16)", "#93c5fd") : "",
         item.sales ? pill(`Terjual ${escapeHtml(item.sales)}`, "rgba(245,158,11,0.16)", "#fcd34d") : "",
@@ -122,6 +132,7 @@ async function loadShopeeSheetItems() {
         item.topic_tag ? pill(escapeHtml(item.topic_tag), "rgba(168,85,247,0.16)", "#d8b4fe") : "",
       ].filter(Boolean).join("");
       card.innerHTML = `
+        <input type="checkbox" class="sheet-select-cb" style="width:16px;height:16px;cursor:pointer;flex-shrink:0;accent-color:var(--accent,#a3e635);" />
         <div style="display:flex;flex-direction:column;gap:6px;min-width:0;flex:1;">
           <div style="font-size:0.85rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.product_name || item.url)}</div>
           <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">${badges}</div>
@@ -138,13 +149,46 @@ async function loadShopeeSheetItems() {
     });
     const batchBtn = document.getElementById("shopee-batch-btn");
     if (batchBtn) {
+      if (!document.getElementById("shopee-top10-btn")) {
+        const top10Btn = document.createElement("button");
+        top10Btn.id = "shopee-top10-btn";
+        top10Btn.type = "button";
+        top10Btn.className = "btn-icon";
+        top10Btn.style.cssText = "padding:6px 12px;font-size:0.78rem;cursor:pointer;";
+        top10Btn.textContent = "Pilih Top 10";
+        top10Btn.onclick = () => {
+          const cbs = Array.from(grid.querySelectorAll(".sheet-select-cb"));
+          cbs.forEach((cb, i) => { cb.checked = i < 10; });
+        };
+        batchBtn.before(top10Btn);
+      }
       batchBtn.onclick = async () => {
-        const btns = Array.from(grid.querySelectorAll(".sheet-gen-btn"));
+        const checkedCards = Array.from(grid.querySelectorAll(".job-card")).filter((c) => c.querySelector(".sheet-select-cb")?.checked);
+        const btns = checkedCards.length
+          ? checkedCards.map((c) => c.querySelector(".sheet-gen-btn")).filter(Boolean)
+          : Array.from(grid.querySelectorAll(".sheet-gen-btn"));
+        const allCards = Array.from(grid.querySelectorAll(".job-card"));
         batchBtn.disabled = true;
-        batchBtn.textContent = `Memproses (${btns.length})...`;
-        for (const b of btns) {
-          b.click();
-          await new Promise((r) => setTimeout(r, 400));
+        let workerWin = null;
+        for (let i = 0; i < btns.length; i++) {
+          batchBtn.textContent = `Memproses ${i + 1}/${btns.length}...`;
+          const card = btns[i].closest(".job-card");
+          const idx = allCards.indexOf(card);
+          const item = items[idx];
+          if (item?.url) {
+            const sep = item.url.includes("#") ? "&" : "#";
+            const targetUrl = `${item.url}${sep}kidtz_url=${encodeURIComponent(item.url)}`;
+            if (i === 0) {
+              workerWin = window.open(targetUrl, "kidtz_shopee_worker");
+            } else if (workerWin && !workerWin.closed) {
+              workerWin.location.href = targetUrl;
+            } else {
+              workerWin = window.open(targetUrl, "kidtz_shopee_worker");
+            }
+          }
+          if (i < btns.length - 1) {
+            await new Promise((r) => setTimeout(r, 8000));
+          }
         }
         batchBtn.disabled = false;
         batchBtn.textContent = "Proses Semua";

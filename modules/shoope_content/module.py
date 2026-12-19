@@ -178,7 +178,8 @@ def _build_caption_and_community(title: str, custom_note: str) -> tuple[str, str
             "- Hook wajib nyambung ke produk, jangan mengarang fitur/angka/diskon.\n"
             "- Jangan mengaku sudah memakai/membeli produk (jika menyebut pengalaman, atribusikan ke pembeli di ulasan).\n"
             "- Jangan menjelekkan merek lain secara spesifik.\n\n"
-            'Pilih 1 variasi yang paling kuat dan balas HANYA dalam format JSON: {"caption": "caption variasi terkuat", "community": "nama topik cocok", "image_text": "teks hook gambar"}'
+            'Pilih 1 variasi yang paling kuat untuk caption, dan sertakan 4 varian teks hook gambar slide 1 (masing-masing maks 8 kata) dalam format JSON: '
+            '{"caption": "caption variasi terkuat", "community": "nama topik cocok", "variants": [{"type": "Masalah", "text": "..."}, {"type": "Angka", "text": "..."}, {"type": "Penasaran", "text": "..."}, {"type": "Perbandingan", "text": "..."}]}'
         )
         resp = client.chat.completions.create(
             model=model,
@@ -191,8 +192,14 @@ def _build_caption_and_community(title: str, custom_note: str) -> tuple[str, str
         parsed = _json.loads(raw)
         cap = str(parsed.get("caption") or "").strip()
         comm = str(parsed.get("community") or "").strip()
+        raw_vars = parsed.get("variants") or []
+        variants = [
+            {"type": str(v.get("type") or "Varian").strip(), "text": str(v.get("text") or "").strip()}
+            for v in raw_vars
+            if isinstance(v, dict) and str(v.get("text") or "").strip()
+        ][:5]
         if cap:
-            return cap, comm
+            return cap, comm, variants
     except Exception:
         pass
 
@@ -204,7 +211,13 @@ def _build_caption_and_community(title: str, custom_note: str) -> tuple[str, str
         f"awalnya kirain cuma gimmick doang, ternyata di ulasan banyak yg cocok sama kualitasnya\n\n{note_part}modelnya simpel tapi fungsional buat kebutuhan sehari-hari",
         f"kalo lagi nyari yg praktis dan ga ribet, ini salah satu yg sering direkomendasiin pembeli\n\n{note_part}banyak yg bilang worth it dibanding harganya",
     ]
-    return _random.choice(templates), "Rekomendasi Produk"
+    fallback_variants = [
+        {"type": "Masalah", "text": "Masih sering ribet sama masalah ini?"},
+        {"type": "Angka", "text": "Banyak pembeli kasih rating tinggi"},
+        {"type": "Penasaran", "text": "Awalnya kirain gimmick, ternyata kepake banget"},
+        {"type": "Perbandingan", "text": "Lebih praktis dibanding model biasa"},
+    ]
+    return _random.choice(templates), "Rekomendasi Produk", fallback_variants
 
 
 def run(input_data: dict[str, Any], job: Job) -> dict[str, Any]:
@@ -227,7 +240,8 @@ def run(input_data: dict[str, Any], job: Job) -> dict[str, Any]:
         raise RuntimeError("Tidak ditemukan foto atau video produk dari halaman Shopee tersebut.")
 
     job.update(55, "Mengunduh media produk...")
-    caption, community = _build_caption_and_community(title, custom_note)
+    caption, community, hook_variants = _build_caption_and_community(title, custom_note)
+    default_hook = hook_variants[0]["text"] if hook_variants else ""
     results: list[dict[str, Any]] = []
 
     if video_url:
@@ -242,6 +256,8 @@ def run(input_data: dict[str, Any], job: Job) -> dict[str, Any]:
                     "title": title,
                     "caption": caption,
                     "hashtags": f"Community: {community}" if community else "",
+                    "hook_text": default_hook,
+                    "hook_variants": hook_variants,
                 }
             )
         except Exception:
@@ -262,6 +278,8 @@ def run(input_data: dict[str, Any], job: Job) -> dict[str, Any]:
                     "title": title,
                     "caption": caption,
                     "hashtags": f"Community: {community}" if community else "",
+                    "hook_text": default_hook,
+                    "hook_variants": hook_variants,
                 }
             )
         except Exception:

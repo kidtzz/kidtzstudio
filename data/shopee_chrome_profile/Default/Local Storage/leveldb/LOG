@@ -1,0 +1,14 @@
+2026/12/18-13:47:29.032 6428 Reusing MANIFEST D:\Programming\000_sidehustle\kidtzstudio\data\shopee_chrome_profile\Default\Local Storage\leveldb/MANIFEST-000001
+2026/12/18-13:47:29.034 6428 Recovering log #46
+2026/12/18-13:47:29.035 6428 Level-0 table #48: started
+2026/12/18-13:47:29.045 6428 Level-0 table #48: 24199 bytes OK
+2026/12/18-13:47:29.051 6428 Delete type=0 #46
+2026/12/18-13:47:29.052 5104 Compacting 4@0 + 1@1 files
+2026/12/18-13:47:29.064 5104 Generated table #50@0: 59 keys, 78096 bytes
+2026/12/18-13:47:29.064 5104 Compacted 4@0 + 1@1 files => 78096 bytes
+2026/12/18-13:47:29.065 5104 compacted to: files[ 0 1 0 0 0 0 0 ]
+2026/12/18-13:47:29.074 5104 Delete type=2 #37
+2026/12/18-13:47:29.074 5104 Delete type=2 #39
+2026/12/18-13:47:29.074 5104 Delete type=2 #43
+2026/12/18-13:47:29.075 5104 Delete type=2 #45
+2026/12/18-13:47:29.075 5104 Delete type=2 #48
