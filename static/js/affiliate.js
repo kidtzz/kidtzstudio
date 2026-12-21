@@ -93,6 +93,22 @@ function renderShopeeSheetPanel(moduleId) {
 async function loadShopeeSheetItems() {
   const grid = document.getElementById("shopee-sheet-grid");
   if (!grid) return;
+  try {
+    const savedTemp = JSON.parse(localStorage.getItem("kidtz_temp_shopee_jobs") || "[]").filter((t) => Date.now() - t.ts < 60000);
+    localStorage.setItem("kidtz_temp_shopee_jobs", JSON.stringify(savedTemp));
+    if (typeof activeQueue !== "undefined" && typeof renderLiveQueue === "function" && savedTemp.length) {
+      savedTemp.forEach((t) => {
+        if (!activeQueue.some((q) => q.jobId === t.id)) {
+          activeQueue.push({
+            jobId: t.id,
+            moduleId: "shoope_content",
+            data: { id: t.id, module: "shoope_content", status: "running", progress: 15, message: "Membuka Shopee & mengambil media...", title: t.title },
+          });
+        }
+      });
+      renderLiveQueue();
+    }
+  } catch {}
   grid.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;">Memuat daftar produk...</div>`;
   try {
     const [res, histRes] = await Promise.all([
@@ -141,8 +157,37 @@ async function loadShopeeSheetItems() {
       `;
       card.querySelector(".sheet-gen-btn").onclick = () => {
         if (item.url) {
+          if (typeof activeQueue !== "undefined" && typeof renderLiveQueue === "function") {
+            const tempId = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+            try {
+              const savedTemp = JSON.parse(localStorage.getItem("kidtz_temp_shopee_jobs") || "[]").filter((t) => Date.now() - t.ts < 60000);
+              savedTemp.push({ id: tempId, title: item.product_name || item.url, ts: Date.now() });
+              localStorage.setItem("kidtz_temp_shopee_jobs", JSON.stringify(savedTemp));
+            } catch {}
+            activeQueue.push({
+              jobId: tempId,
+              moduleId: "shoope_content",
+              data: {
+                id: tempId,
+                module: "shoope_content",
+                status: "running",
+                progress: 15,
+                message: "Membuka Shopee & mengambil media...",
+                title: item.product_name || item.url,
+              },
+            });
+            renderLiveQueue();
+            setTimeout(() => {
+              const idx = activeQueue.findIndex((q) => q.jobId === tempId);
+              if (idx !== -1) {
+                activeQueue.splice(idx, 1);
+                renderLiveQueue();
+              }
+            }, 45000);
+          }
           const sep = item.url.includes("#") ? "&" : "#";
           window.open(`${item.url}${sep}kidtz_url=${encodeURIComponent(item.url)}`, "_blank");
+          window.focus();
         }
       };
       grid.appendChild(card);
@@ -597,3 +642,65 @@ window.regenHookSlide = async function (jobId, btn) {
     btn.textContent = orig;
   }
 };
+
+async function uploadAffiliateFBReels(jobId, filename, btn) {
+  const meta = btn.closest(".video-meta");
+  const account = meta?.querySelector(".aff-fb-page")?.value || "Fashion & Styles";
+  const caption = meta?.querySelector(".threads-caption-input")?.value;
+  btn.disabled = true;
+  btn.textContent = "Mengupload Reels...";
+  try {
+    const res = await fetch("/api/affiliate/facebook/upload-reels", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ job_id: jobId, filename, account, caption }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Upload FB Reels gagal");
+    btn.textContent = `Reels Terupload (${account})`;
+  } catch (err) {
+    alert(`FB Reels upload gagal: ${err.message}`);
+    btn.disabled = false;
+    btn.textContent = "Upload ke FB Reels";
+  }
+}
+
+async function previewAffiliateFBReels(jobId, filename, btn) {
+  const card = btn.closest(".fb-reels-preview-card");
+  const wrap = card?.querySelector(".fb-reels-video-wrap");
+  btn.disabled = true;
+  let pct = 5;
+  btn.textContent = `Merender ${pct}%...`;
+  if (wrap) {
+    wrap.innerHTML = `<div style="color:var(--muted);font-size:0.8rem;text-align:center;padding:12px;">Merender Reels... <strong>${pct}%</strong></div>`;
+  }
+  const timer = setInterval(() => {
+    if (pct < 90) {
+      pct += Math.max(2, Math.floor((92 - pct) / 6));
+      btn.textContent = `Merender ${pct}%...`;
+      if (wrap) {
+        wrap.innerHTML = `<div style="color:var(--muted);font-size:0.8rem;text-align:center;padding:12px;">Merender Reels... <strong>${pct}%</strong></div>`;
+      }
+    }
+  }, 500);
+  try {
+    const res = await fetch("/api/affiliate/facebook/preview-reels", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ job_id: jobId, filename, account: "Fashion & Styles" }),
+    });
+    const data = await res.json();
+    clearInterval(timer);
+    if (!res.ok) throw new Error(data.detail || "Gagal merender preview Reels");
+    if (wrap && data.url) {
+      wrap.innerHTML = `<video src="${data.url}?t=${Date.now()}" controls style="width:100%;height:100%;object-fit:contain;"></video>`;
+    }
+    btn.textContent = "Render Ulang";
+    btn.disabled = false;
+  } catch (err) {
+    clearInterval(timer);
+    alert(`Preview Reels gagal: ${err.message}`);
+    btn.disabled = false;
+    btn.textContent = "Render Ulang";
+  }
+}

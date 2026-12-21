@@ -138,3 +138,71 @@ def delete_page_post(page_name: str, post_id: str) -> dict[str, Any]:
         raise ValueError(f"Facebook Page tidak dikenal: {page_name}")
     url = f"{GRAPH_BASE}/{post_id}?access_token={urllib.parse.quote(page['token'])}"
     return _request_json(url, method="DELETE")
+
+
+def publish_to_facebook_reels(
+    page_name: str,
+    caption: str,
+    video_path: Path,
+    comment_text: str = "",
+) -> dict[str, Any]:
+    """Upload a local MP4 video to Facebook Page Reels via Graph API."""
+    page = _load_pages().get(page_name)
+    if not page:
+        raise ValueError(f"Facebook Page tidak dikenal: {page_name}")
+    page_id = str(page.get("page_id") or "").strip()
+    token = str(page.get("token") or "").strip()
+    if not page_id or not token:
+        raise ValueError(f"page_id atau token untuk '{page_name}' belum lengkap.")
+    if not video_path.exists():
+        raise FileNotFoundError(f"File video Reels tidak ditemukan: {video_path}")
+
+    start_res = _post_form(
+        f"{GRAPH_BASE}/{page_id}/video_reels",
+        {"upload_phase": "start", "access_token": token},
+    )
+    video_id = str(start_res.get("video_id") or "").strip()
+    upload_url = str(start_res.get("upload_url") or "").strip()
+    if not video_id or not upload_url:
+        raise RuntimeError(f"Gagal memulai upload Reels: {start_res}")
+
+    video_bytes = video_path.read_bytes()
+    req = urllib.request.Request(
+        upload_url,
+        data=video_bytes,
+        headers={
+            "Authorization": f"OAuth {token}",
+            "offset": "0",
+            "file_size": str(len(video_bytes)),
+            "Content-Type": "application/octet-stream",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=180) as resp:
+        json.loads(resp.read().decode("utf-8"))
+
+    finish_res = _post_form(
+        f"{GRAPH_BASE}/{page_id}/video_reels",
+        {
+            "upload_phase": "finish",
+            "video_id": video_id,
+            "video_state": "PUBLISHED",
+            "description": caption,
+            "access_token": token,
+        },
+    )
+    if not finish_res.get("success", True):
+        raise RuntimeError(f"Gagal publish Reels: {finish_res}")
+
+    comment_id = ""
+    if comment_text.strip() and video_id:
+        try:
+            c_res = _post_form(
+                f"{GRAPH_BASE}/{video_id}/comments",
+                {"message": comment_text.strip(), "access_token": token},
+            )
+            comment_id = c_res.get("id", "")
+        except Exception:
+            pass
+
+    return {"id": video_id, "comment_id": comment_id, "page": page_name, "type": "reels"}

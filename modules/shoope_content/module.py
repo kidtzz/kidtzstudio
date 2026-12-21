@@ -200,16 +200,16 @@ def _build_caption_and_community(title: str, custom_note: str) -> tuple[str, str
         ][:5]
         if cap:
             return cap, comm, variants
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"[Shopee Caption LLM] Error: {exc}")
 
     import random as _random
-    short_name = clean_title.split("|")[0].split("-")[0].strip()[:60].lower()
+    short_name = clean_title.split("|")[0].split("-")[0].strip()[:50].lower()
     note_part = f"{custom_note.strip()} " if custom_note else ""
     templates = [
-        f"masih sering ribet sama urusan ini? banyak yg di ulasan bilang item ini ngebantu bgt buat dipake harian\n\n{note_part}cek aja detailnya, lumayan buat stok sebelum kehabisan",
-        f"awalnya kirain cuma gimmick doang, ternyata di ulasan banyak yg cocok sama kualitasnya\n\n{note_part}modelnya simpel tapi fungsional buat kebutuhan sehari-hari",
-        f"kalo lagi nyari yg praktis dan ga ribet, ini salah satu yg sering direkomendasiin pembeli\n\n{note_part}banyak yg bilang worth it dibanding harganya",
+        f"masih sering ribet pas butuh {short_name}? banyak yg di ulasan bilang ini ngebantu bgt buat dipake harian\n\n{note_part}cek aja detailnya, lumayan buat stok sebelum kehabisan",
+        f"awalnya kirain {short_name} cuma gimmick doang, ternyata di ulasan banyak yg cocok sama kualitasnya\n\n{note_part}modelnya simpel tapi fungsional buat kebutuhan sehari-hari",
+        f"kalo lagi nyari {short_name} yg praktis dan ga ribet, ini salah satu yg sering direkomendasiin pembeli\n\n{note_part}banyak yg bilang worth it dibanding harganya",
     ]
     fallback_variants = [
         {"type": "Masalah", "text": "Masih sering ribet sama masalah ini?"},

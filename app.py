@@ -457,13 +457,26 @@ def ingest_shopee_from_browser(payload: dict[str, Any]) -> dict[str, Any]:
         except Exception:
             pass
 
+    if len(images) >= 3:
+        images = images[:-1]
+
     for idx, img_url in enumerate(images, start=1):
         img_path = out_dir / f"img_{idx}.jpg"
+        if any(k in img_url.lower() for k in ("avatar", "shop_logo", "_tn.")):
+            continue
         try:
             _download_file(img_url, img_path)
-            if img_path.stat().st_size < 5000:
+            if img_path.stat().st_size < 15000:
                 img_path.unlink(missing_ok=True)
                 continue
+            try:
+                from PIL import Image
+                with Image.open(img_path) as im:
+                    if im.width < 450 or im.height < 450:
+                        img_path.unlink(missing_ok=True)
+                        continue
+            except Exception:
+                pass
             results.append({
                 "filename": img_path.name,
                 "url": f"/outputs/{job_id}/{img_path.name}",
@@ -487,6 +500,11 @@ def ingest_shopee_from_browser(payload: dict[str, Any]) -> dict[str, Any]:
     first["gallery"] = gallery
     first["source_gallery"] = source_gallery
     first["shopee_url"] = shopee_url
+    try:
+        reels_path = _build_shopee_reels_video(out_dir, gallery)
+        first["fb_reels_url"] = f"/outputs/{job_id}/{reels_path.name}"
+    except Exception:
+        pass
 
     from core.job_queue import Job, JobStatus
 
@@ -747,11 +765,11 @@ def upload_affiliate_facebook(payload: ThreadsUploadRequest) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="Item hasil tidak ditemukan.")
 
     caption = (payload.caption if payload.caption is not None else (target_item.get("caption") or target_item.get("title") or "")).strip()
-    shopee_url = target_item.get("shopee_url") or ""
+    shopee_url = _resolve_short_offer_link(target_item.get("shopee_url") or "")
     if shopee_url and shopee_url not in caption:
         caption = f"{caption}\n\nbisa check disini\n{shopee_url}".strip()
     media_urls = target_item.get("source_gallery") or target_item.get("gallery") or [target_item.get("url")]
-    shopee_url = target_item.get("shopee_url") or ""
+    shopee_url = _resolve_short_offer_link(target_item.get("shopee_url") or "")
     comment_text = f"bisa check disini\n{shopee_url}" if shopee_url else ""
     public_base_url = os.environ.get("PUBLIC_BASE_URL", "https://wife-reason-anchor.ngrok-free.dev").strip()
 
@@ -792,6 +810,182 @@ def upload_affiliate_facebook(payload: ThreadsUploadRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+def _build_shopee_reels_video(out_dir: Path, gallery_urls: list[str], force: bool = False) -> Path:
+    """Merge Shopee product video (if any) and carousel images into a single 9:16 Reels MP4."""
+    from core.ffmpeg_helper import ffmpeg_helper
+
+    reels_path = out_dir / "fb_reels.mp4"
+    if reels_path.exists() and not force:
+        return reels_path
+
+    seg_files: list[Path] = []
+    try:
+        valid_urls = [u for u in gallery_urls[:10] if (out_dir / str(u or "").split("?")[0].rsplit("/", 1)[-1]).exists()]
+        for idx, u in enumerate(valid_urls):
+            fname = str(u or "").split("?")[0].rsplit("/", 1)[-1]
+            src = out_dir / fname
+            seg = out_dir / f"_reels_seg_{idx}.mp4"
+            is_vid = src.suffix.lower() in (".mp4", ".mov", ".webm")
+            active_dot = idx % 3
+            dots = ",".join(
+                f"drawtext=fontfile='C\\:/Windows/Fonts/arial.ttf':text='●':fontsize={(42 if d == active_dot else 34)}:fontcolor={'white@0.95' if d == active_dot else 'white@0.35'}:shadowcolor=black@0.35:shadowx=1:shadowy=1:x={524 + (d - 1) * 38}:y={(1697 if d == active_dot else 1700)}"
+                for d in range(3)
+            )
+            vf = (
+                "[0:v]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,"
+                "boxblur=8:2,scale=1080:1920:flags=bilinear,setsar=1[bg];"
+                "[0:v]scale=1080:1920:force_original_aspect_ratio=decrease,setsar=1[fg];"
+                f"[bg][fg]overlay=(W-w)/2:(H-h)/2,{dots},fps=30[vout]"
+            )
+            if is_vid:
+                try:
+                    ffmpeg_helper.run([
+                        "-i", str(src),
+                        "-filter_complex", vf,
+                        "-map", "[vout]", "-map", "0:a:0",
+                        "-c:v", "libx264", "-preset", "fast", "-crf", "22",
+                        "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "128k",
+                        str(seg),
+                    ])
+                except Exception:
+                    ffmpeg_helper.run([
+                        "-i", str(src),
+                        "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+                        "-filter_complex", vf,
+                        "-map", "[vout]", "-map", "1:a",
+                        "-c:v", "libx264", "-preset", "fast", "-crf", "22",
+                        "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "128k",
+                        "-shortest", str(seg),
+                    ])
+            else:
+                ffmpeg_helper.run([
+                    "-loop", "1", "-t", "2.5", "-i", str(src),
+                    "-f", "lavfi", "-t", "2.5", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+                    "-filter_complex", vf,
+                    "-map", "[vout]", "-map", "1:a",
+                    "-c:v", "libx264", "-preset", "fast", "-crf", "22",
+                    "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "128k",
+                    "-shortest", str(seg),
+                ])
+            if seg.exists():
+                seg_files.append(seg)
+
+        if not seg_files:
+            raise RuntimeError("Tidak ada media lokal yang bisa digabung menjadi Reels.")
+
+        concat_txt = out_dir / "_reels_concat.txt"
+        concat_txt.write_text(
+            "\n".join(f"file '{s.as_posix()}'" for s in seg_files),
+            encoding="utf-8",
+        )
+        ffmpeg_helper.run([
+            "-f", "concat", "-safe", "0", "-i", str(concat_txt),
+            "-c:v", "libx264", "-preset", "fast", "-crf", "22",
+            "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "128k",
+            "-movflags", "+faststart", str(reels_path),
+        ])
+        concat_txt.unlink(missing_ok=True)
+        return reels_path
+    finally:
+        for s in seg_files:
+            s.unlink(missing_ok=True)
+
+
+@app.post("/api/affiliate/facebook/preview-reels")
+def preview_affiliate_facebook_reels(payload: ThreadsUploadRequest) -> dict[str, Any]:
+    job = job_queue.get(payload.job_id)
+    if not job or not job.result or not isinstance(job.result.get("videos"), list):
+        raise HTTPException(status_code=404, detail="Job atau hasil tidak ditemukan.")
+
+    target_item = next((v for v in job.result["videos"] if v.get("filename") == payload.filename), None)
+    if not target_item:
+        raise HTTPException(status_code=404, detail="Item hasil tidak ditemukan.")
+
+    gallery_urls = target_item.get("gallery") or [target_item.get("url")]
+    try:
+        reels_path = _build_shopee_reels_video(job.output_dir, gallery_urls, force=True)
+        reels_url = f"/outputs/{job.id}/{reels_path.name}"
+        target_item["fb_reels_url"] = reels_url
+        job._persist()
+        return {"url": reels_url}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _resolve_short_offer_link(shopee_url: str) -> str:
+    """Resolve a long Shopee URL back to its short offer_link from Google Sheets if available."""
+    if not shopee_url or "s.shopee.co.id" in shopee_url:
+        return shopee_url
+    try:
+        sheet_data = get_shopee_threads_sheet()
+        for row in sheet_data.get("items", []):
+            item_id = str(row.get("item_id") or "").strip()
+            prod_link = str(row.get("product_link") or "").strip()
+            offer = str(row.get("offer_link") or "").strip()
+            if offer and ((item_id and item_id in shopee_url) or (prod_link and prod_link in shopee_url)):
+                return offer
+    except Exception:
+        pass
+    return shopee_url
+
+
+@app.post("/api/affiliate/facebook/upload-reels")
+def upload_affiliate_facebook_reels(payload: ThreadsUploadRequest) -> dict[str, Any]:
+    from core.facebook_page_uploader import publish_to_facebook_reels
+
+    job = job_queue.get(payload.job_id)
+    if not job or not job.result or not isinstance(job.result.get("videos"), list):
+        raise HTTPException(status_code=404, detail="Job atau hasil tidak ditemukan.")
+
+    target_item = next((v for v in job.result["videos"] if v.get("filename") == payload.filename), None)
+    if not target_item:
+        raise HTTPException(status_code=404, detail="Item hasil tidak ditemukan.")
+
+    caption = (payload.caption if payload.caption is not None else (target_item.get("caption") or target_item.get("title") or "")).strip()
+    shopee_url = _resolve_short_offer_link(target_item.get("shopee_url") or "")
+    if shopee_url and shopee_url not in caption:
+        caption = f"{caption}\n\nbisa check disini\n{shopee_url}".strip()
+    comment_text = ""
+    gallery_urls = target_item.get("gallery") or [target_item.get("url")]
+
+    try:
+        reels_path = _build_shopee_reels_video(job.output_dir, gallery_urls, force=True)
+        res = publish_to_facebook_reels(
+            page_name=payload.account,
+            caption=caption,
+            video_path=reels_path,
+            comment_text=comment_text,
+        )
+        target_item["fb_reels_uploaded"] = True
+        target_item["fb_reels_url"] = f"/outputs/{job.id}/{reels_path.name}"
+        job._persist()
+        _record_posted_product(f"facebook_reels:{payload.account}", shopee_url or target_item.get("title") or "")
+        if shopee_url:
+            try:
+                import urllib.request
+                webhook_file = CREDENTIALS_DIR / "sheets_webhook.txt"
+                webhook_url = os.environ.get("SHEETS_WEBHOOK_URL", "").strip()
+                if not webhook_url and webhook_file.exists():
+                    webhook_url = webhook_file.read_text(encoding="utf-8").strip()
+                if webhook_url:
+                    topic_tag = (target_item.get("hashtags") or "").replace("Community:", "").strip()
+                    post_id = str(res.get("id") or "")
+                    data = json.dumps({
+                        "url": shopee_url,
+                        "id": post_id,
+                        "topic_tag": topic_tag,
+                        "status_product": "no",
+                    }).encode("utf-8")
+                    req = urllib.request.Request(webhook_url, data=data, headers={"Content-Type": "application/json"}, method="POST")
+                    resp_body = urllib.request.urlopen(req, timeout=10).read().decode("utf-8", errors="replace")
+                    print(f"[Sheets Webhook FB Reels] OK: {resp_body[:120]}")
+            except Exception as wh_exc:
+                print(f"[Sheets Webhook FB Reels] Error: {wh_exc}")
+        return res
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/api/affiliate/instagram/upload")
 def upload_affiliate_instagram(payload: ThreadsUploadRequest) -> dict[str, Any]:
     import os
@@ -806,7 +1000,7 @@ def upload_affiliate_instagram(payload: ThreadsUploadRequest) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="Item hasil tidak ditemukan.")
 
     caption = (payload.caption if payload.caption is not None else (target_item.get("caption") or target_item.get("title") or "")).strip()
-    shopee_url = target_item.get("shopee_url") or ""
+    shopee_url = _resolve_short_offer_link(target_item.get("shopee_url") or "")
     if shopee_url and shopee_url not in caption:
         caption = f"{caption}\n\nbisa check disini\n{shopee_url}".strip()
     media_urls = target_item.get("source_gallery") or target_item.get("gallery") or [target_item.get("url")]
@@ -1004,7 +1198,7 @@ def upload_to_threads(payload: ThreadsUploadRequest) -> dict[str, Any]:
     text = (payload.caption if payload.caption is not None else (target_item.get("caption") or target_item.get("title") or ""))
     full_text = text.strip()
     media_urls = target_item.get("source_gallery") or target_item.get("gallery") or [target_item.get("url")]
-    shopee_url = target_item.get("shopee_url") or ""
+    shopee_url = _resolve_short_offer_link(target_item.get("shopee_url") or "")
     reply_text = f"bisa check disini\n{shopee_url}" if shopee_url else ""
     public_base_url = os.environ.get("PUBLIC_BASE_URL", "https://wife-reason-anchor.ngrok-free.dev").strip()
 

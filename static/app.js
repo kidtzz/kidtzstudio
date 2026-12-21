@@ -12,6 +12,10 @@ let openDetailJobId = null;
 btnBackJobEl.onclick = () => {
   openDetailJobId = null;
   jobDetailSectionEl.classList.add("hidden");
+  if (!activeModule) {
+    selectModule("shoope_content");
+    return;
+  }
   const subBtn2 = moduleFormEl?.querySelector('button[type="submit"]');
   if (subBtn2) subBtn2.textContent = "Generate";
   workspaceEl.classList.remove("hidden");
@@ -24,6 +28,7 @@ btnDetailCancelEl.onclick = async () => {
 };
 
 function openJobDetail(jobId) {
+  localStorage.setItem("vidforge_last_view", `job:${jobId}`);
   document.getElementById("shopee-sheet-panel")?.classList.add("hidden");
   document.getElementById("shopee-history-panel")?.classList.add("hidden");
   if (resultsSectionEl) resultsSectionEl.style.removeProperty("display");
@@ -36,6 +41,14 @@ function openJobDetail(jobId) {
   jobDetailSectionEl.classList.remove("hidden");
   const item = activeQueue.find((x) => x.jobId === jobId);
   const j = item?.data || { id: jobId, status: "queued", progress: 0, stage: "Memuat..." };
+  if (!item) {
+    fetch(`/api/jobs/${encodeURIComponent(jobId)}`).then((r) => r.ok ? r.json() : null).then((data) => {
+      if (data && openDetailJobId === jobId) {
+        if (typeof renderJobDetail === "function") renderJobDetail(data);
+        if (data.status === "done" && data.result?.videos) renderResults(data.result.videos, jobId);
+      }
+    }).catch(() => {});
+  }
   detailTitleEl.textContent = j.input_data?.source_title || j.input_data?.url || j.module_name || jobId;
   updateStatusUI(j);
   btnDetailCancelEl.classList.toggle("hidden", j.status !== "queued" && j.status !== "running");
@@ -238,6 +251,8 @@ async function init() {
       showShopeeHistory();
     } else if (lastView === "affiliate_dashboard") {
       showAffiliateDashboard();
+    } else if (lastView && lastView.startsWith("job:")) {
+      openJobDetail(lastView.slice(4));
     } else if (lastView && lastView.startsWith("module:")) {
       const mid = lastView.slice(7);
       selectModule(modules.some((m) => m.id === mid) ? mid : modules[0].id);
@@ -964,7 +979,7 @@ function renderResults(videos, jobId) {
           ? `<span class="btn-download" style="background:#16a34a;color:#fff;margin-top:4px;">✓ Uploaded to Facebook</span>`
           : `<div style="display:flex;gap:6px;margin-top:4px;">
                     <select class="aff-fb-page" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:0.82rem;">
-                      ${(window._fbPagesList || ["Fashion & Styles", "Jualan Barang Tech", "OOTD & Racun Outfit", "Setup & Gadget Unik"]).map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("")}
+                      ${(window._fbPagesList || ["Fashion & Styles", "Jualan Barang Tech", "OOTD & Racun Outfit", "Setup & Gadget Unik", "Barang Unik Rumah Tangga"]).map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("")}
                     </select>
                     <button type="button" class="btn-download" style="flex:1;margin-top:0;background:#1877f2;color:#fff;border:none;cursor:pointer;" onclick="uploadAffiliateFB('${jid}', '${escapeHtml(v.filename)}', this)">Upload ke Facebook</button>
                   </div>`}`
@@ -1039,6 +1054,31 @@ function renderResults(videos, jobId) {
       `;
     }
     resultsGridEl.appendChild(card);
+    if (isShopeeThreads) {
+      const reelsCard = document.createElement("div");
+      reelsCard.className = "video-card fb-reels-preview-card";
+      reelsCard.style.cssText = "grid-column:1 / -1;display:grid;grid-template-columns:280px 1fr;gap:20px;align-items:start;padding:16px;margin-top:8px;";
+      reelsCard.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <div class="fb-reels-video-wrap" style="width:100%;aspect-ratio:9/16;background:#0b1220;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;">
+            ${v.fb_reels_url ? `<video src="${v.fb_reels_url}" controls style="width:100%;height:100%;object-fit:contain;"></video>` : `<span style="color:var(--muted);font-size:0.74rem;text-align:center;padding:8px;">Belum ada preview Reels</span>`}
+          </div>
+          ${v.fb_reels_url ? `<a class="btn-download" href="${v.fb_reels_url}" download="fb_reels.mp4" style="margin:0;padding:5px 8px;font-size:0.75rem;text-align:center;">Download Reels</a>` : ""}
+        </div>
+        <div class="video-meta" style="padding:0;display:flex;flex-direction:column;gap:8px;min-width:0;max-width:520px;">
+          <h4 style="margin:0;font-size:0.92rem;">Preview Facebook Reels (Carousel + Video)</h4>
+          <textarea class="threads-caption-input" rows="2" style="width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:0.8rem;resize:vertical;">${escapeHtml(v.caption || "")}</textarea>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn-icon" style="padding:6px 10px;font-size:0.78rem;cursor:pointer;" onclick="previewAffiliateFBReels('${jid}', '${escapeHtml(v.filename)}', this)">${v.fb_reels_url ? "Render Ulang" : "Generate Reels"}</button>
+            <select class="aff-fb-page" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 8px;font-size:0.78rem;">
+              ${(window._fbPagesList || ["Fashion & Styles", "Jualan Barang Tech", "OOTD & Racun Outfit", "Setup & Gadget Unik", "Barang Unik Rumah Tangga"]).map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("")}
+            </select>
+            <button type="button" class="btn-download" style="margin-top:0;padding:6px 12px;font-size:0.78rem;background:linear-gradient(135deg,#1877f2,#e1306c);color:#fff;border:none;cursor:pointer;" onclick="uploadAffiliateFBReels('${jid}', '${escapeHtml(v.filename)}', this)">Upload ke FB Reels</button>
+          </div>
+        </div>
+      `;
+      resultsGridEl.appendChild(reelsCard);
+    }
     const igUploadBtn = card.querySelector(".ig-upload-btn");
     if (igUploadBtn) {
       igUploadBtn.onclick = async () => {
