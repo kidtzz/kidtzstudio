@@ -1325,4 +1325,4 @@ def _on_shutdown() -> None:
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("app:app", host=settings.host, port=settings.port, reload=True)
+    uvicorn.run("app:app", host="0.0.0.0", port=settings.port, reload=True)
