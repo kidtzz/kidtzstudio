@@ -9,3 +9,7 @@ outputs/
 __pycache__/
 *.pyc
 .venv/
+
+# Runtime state files (prevent git pull conflicts on server)
+data/channel_monitor.json
+data/affiliate_posted.json
