@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,30 +8,37 @@
   <link rel="icon" type="image/jpeg" href="/static/avatar_kidtzstudio.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
   <link rel="stylesheet" href="/static/style.css?v=49" />
 </head>
+
 <body>
   <div class="layout">
     <aside class="sidebar">
       <div class="brand" style="display:flex;justify-content:space-between;align-items:center;width:100%;">
         <div style="display:flex;align-items:center;gap:8px;">
-          <img src="/static/avatar_kidtzstudio.jpg" alt="Kidtz Studio" style="width:28px;height:28px;border-radius:8px;object-fit:cover;" />
+          <img src="/static/avatar_kidtzstudio.jpg" alt="Kidtz Studio"
+            style="width:28px;height:28px;border-radius:8px;object-fit:cover;" />
           <h1>Kidtz</h1>
           <span class="badge">Studio</span>
         </div>
         <button id="btn-mobile-menu" class="btn-icon mobile-menu-btn" type="button" aria-label="Menu">☰</button>
       </div>
-      <nav class="module-list" style="margin-bottom:12px;padding:12px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);">
-        <button id="nav-analytics" class="module-btn" type="button">Dashboard <span id="nav-dashboard-badge" class="pill" style="display:none;margin-left:6px;padding:1px 6px;font-size:0.72rem;">0</span></button>
+      <nav class="module-list"
+        style="margin-bottom:12px;padding:12px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);">
+        <button id="nav-analytics" class="module-btn" type="button">Dashboard <span id="nav-dashboard-badge"
+            class="pill" style="display:none;margin-left:6px;padding:1px 6px;font-size:0.72rem;">0</span></button>
         <button id="nav-history" class="module-btn" type="button">Riwayat</button>
       </nav>
       <nav class="module-list" style="margin-bottom:6px;">
         <button id="nav-schedule" class="module-btn" type="button">Auto-Schedule</button>
       </nav>
       <nav id="module-list" class="module-list"></nav>
-      <footer style="margin-top:auto;padding-top:12px;border-top:1px solid var(--border);text-align:center;font-size:0.78rem;color:var(--muted);">
-        Built by <a href="https://kidtz.netlify.app/" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-weight:600;">kidtz.dev</a>
+      <footer
+        style="margin-top:auto;padding-top:12px;border-top:1px solid var(--border);text-align:center;font-size:0.78rem;color:var(--muted);">
+        Built by <a href="https://kidtz.netlify.app/" target="_blank" rel="noopener"
+          style="color:var(--accent);text-decoration:none;font-weight:600;">kidtz.dev</a>
       </footer>
     </aside>
 
@@ -42,7 +50,8 @@
             <p id="module-desc" class="muted"></p>
           </div>
           <div style="display:flex;gap:6px;align-items:center;">
-            <button id="btn-upload-cookies" class="btn-icon hidden" type="button" title="Upload cookies.txt">🍪 Cookies</button>
+            <button id="btn-upload-cookies" class="btn-icon hidden" type="button" title="Upload cookies.txt">🍪
+              Cookies</button>
             <button id="btn-ai-settings" class="btn-icon hidden" type="button" title="Pengaturan AI">⚙ AI</button>
           </div>
         </div>
@@ -62,7 +71,8 @@
           <div class="panel" style="height:100%;overflow-y:auto;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
               <button id="btn-back-job" class="btn-icon" type="button">← Kembali</button>
-              <button id="btn-detail-cancel" class="btn-icon hidden" type="button" style="color:var(--error);">Cancel</button>
+              <button id="btn-detail-cancel" class="btn-icon hidden" type="button"
+                style="color:var(--error);">Cancel</button>
             </div>
             <h3 id="detail-title" style="margin:0 0 8px;font-size:1rem;"></h3>
             <div class="status-row">
@@ -74,10 +84,12 @@
               <div id="progress-bar" class="progress-bar" style="width: 0%"></div>
             </div>
             <pre id="status-logs" class="cli-logs hidden"></pre>
-            <pre id="status-error" class="error-text hidden" style="white-space:pre-wrap;max-height:180px;overflow:auto;background:#fef2f2;padding:10px;border-radius:6px;border:1px solid #fecaca;"></pre>
+            <pre id="status-error" class="error-text hidden"
+              style="white-space:pre-wrap;max-height:180px;overflow:auto;background:#fef2f2;padding:10px;border-radius:6px;border:1px solid #fecaca;"></pre>
           </div>
           <div class="panel" style="height:100%;overflow-y:auto;">
-            <div class="panel-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+            <div class="panel-header"
+              style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
               <h3>Hasil</h3>
               <a id="btn-download-zip" class="btn-download hidden" href="#">Download Semua</a>
             </div>
@@ -98,30 +110,41 @@
           <h2 style="margin:0;">Dashboard</h2>
         </div>
         <div class="panel" id="monitor-notifications-card" style="margin-bottom:12px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-            <strong style="font-size:0.95rem;">Channel Target <span id="monitor-unread-badge" class="pill" style="display:none;margin-left:6px;">0</span></strong>
+          <div
+            style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <strong style="font-size:0.95rem;">Channel Target <span id="monitor-unread-badge" class="pill"
+                style="display:none;margin-left:6px;">0</span></strong>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" id="btn-open-monitor-settings" class="btn-icon" style="padding:5px 10px;">⚙ Kelola Channel</button>
+              <button type="button" id="btn-open-monitor-settings" class="btn-icon" style="padding:5px 10px;">⚙ Kelola
+                Channel</button>
             </div>
           </div>
-          <div id="dashboard-channel-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;"></div>
+          <div id="dashboard-channel-list"
+            style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;"></div>
         </div>
         <div class="panel" id="connected-accounts-card" style="margin-bottom:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
             <strong style="font-size:0.95rem;">Akun Terhubung</strong>
             <div style="display:flex;gap:6px;">
-              <input type="file" id="cred-upload-input" accept=".json,.txt" class="hidden" onchange="if(this.files[0]){const fd=new FormData();fd.append('file',this.files[0]);fetch('/api/credentials/upload',{method:'POST',body:fd}).then(r=>r.json()).then(d=>{alert(d.status==='ok'?'Token '+d.filename+' berhasil diupdate!':(d.detail||'Gagal'));showAnalytics();}).catch(e=>alert(e.message));this.value='';}" />
-              <button type="button" class="btn-icon" style="padding:4px 10px;font-size:0.76rem;cursor:pointer;" onclick="document.getElementById('cred-upload-input').click()" title="Upload file token (.json / .txt) ke server">⬆ Update Token</button>
-              <button type="button" class="btn-icon" style="padding:4px 10px;font-size:0.76rem;cursor:pointer;" onclick="showAnalytics()" title="Refresh daftar akun">↻ Refresh</button>
+              <input type="file" id="cred-upload-input" accept=".json,.txt" class="hidden"
+                onchange="if(this.files[0]){const fd=new FormData();fd.append('file',this.files[0]);fetch('/api/credentials/upload',{method:'POST',body:fd}).then(r=>r.json()).then(d=>{alert(d.status==='ok'?'Token '+d.filename+' berhasil diupdate!':(d.detail||'Gagal'));showAnalytics();}).catch(e=>alert(e.message));this.value='';}" />
+              <button type="button" class="btn-icon" style="padding:4px 10px;font-size:0.76rem;cursor:pointer;"
+                onclick="document.getElementById('cred-upload-input').click()"
+                title="Upload file token (.json / .txt) ke server">⬆ Update Token</button>
+              <button type="button" class="btn-icon" style="padding:4px 10px;font-size:0.76rem;cursor:pointer;"
+                onclick="showAnalytics()" title="Refresh daftar akun">↻ Refresh</button>
             </div>
           </div>
           <div id="connected-accounts-list" style="display:flex;flex-direction:column;gap:6px;"></div>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start;">
+        <div
+          style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start;">
           <div class="panel">
-            <div class="panel-header" style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+            <div class="panel-header"
+              style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
               <h2 style="margin:0;">YouTube</h2>
-              <select id="analytics-account" style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 10px;font-size:0.86rem;">
+              <select id="analytics-account"
+                style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 10px;font-size:0.86rem;">
                 <option value="akun1">Akun 1</option>
                 <option value="akun2">Akun 2</option>
                 <option value="akun3">Akun 3</option>
@@ -131,9 +154,11 @@
             <div id="analytics-content" class="form-grid"></div>
           </div>
           <div class="panel">
-            <div class="panel-header" style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+            <div class="panel-header"
+              style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
               <h2 style="margin:0;">TikTok</h2>
-              <select id="tiktok-analytics-account" style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 10px;font-size:0.86rem;">
+              <select id="tiktok-analytics-account"
+                style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 10px;font-size:0.86rem;">
                 <option value="akun1">Akun 1</option>
                 <option value="akun2">Akun 2</option>
                 <option value="akun3">Akun 3</option>
@@ -146,17 +171,22 @@
       </section>
       <section class="hidden" id="monitor-settings-section" style="grid-column:1 / -1;height:100%;overflow-y:auto;">
         <div class="panel" style="max-width:760px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px;">
+          <div
+            style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px;">
             <div style="display:flex;align-items:center;gap:10px;">
-              <button type="button" id="btn-back-dashboard" class="btn-icon" style="padding:6px 12px;">← Kembali</button>
+              <button type="button" id="btn-back-dashboard" class="btn-icon" style="padding:6px 12px;">←
+                Kembali</button>
               <h2 style="margin:0;">Kelola Channel Target</h2>
             </div>
-            <button type="button" id="btn-enable-browser-notif" class="btn-icon" style="padding:6px 10px;">🔔 Aktifkan Notif Desktop</button>
+            <button type="button" id="btn-enable-browser-notif" class="btn-icon" style="padding:6px 10px;">🔔 Aktifkan
+              Notif Desktop</button>
           </div>
-          <form id="monitor-settings-form" class="form-grid" style="margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid var(--border);">
+          <form id="monitor-settings-form" class="form-grid"
+            style="margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid var(--border);">
             <input type="hidden" id="mon-edit-id" value="" />
             <div class="field">
-              <label for="mon-channel-input">Nama Channel / Link Target (contoh: @WindahBasudara atau https://www.youtube.com/@TimothyRonald)</label>
+              <label for="mon-channel-input">Nama Channel / Link Target (contoh: @WindahBasudara atau
+                https://www.youtube.com/@TimothyRonald)</label>
               <input type="text" id="mon-channel-input" placeholder="@WindahBasudara" required />
             </div>
             <div style="display:flex;gap:16px;flex-wrap:wrap;">
@@ -184,7 +214,8 @@
               <strong style="font-size:0.95rem;">Daftar Channel Target</strong>
               <div style="display:flex;align-items:center;gap:8px;font-size:0.85rem;">
                 <label for="mon-interval" class="muted">Interval Cek (menit):</label>
-                <input type="number" id="mon-interval" min="1" max="1440" value="5" style="width:70px;padding:4px 8px;" />
+                <input type="number" id="mon-interval" min="1" max="1440" value="5"
+                  style="width:70px;padding:4px 8px;" />
               </div>
             </div>
             <div id="mon-channel-list" style="display:flex;flex-direction:column;gap:8px;">
@@ -194,7 +225,8 @@
         </div>
       </section>
       <section class="panel hidden" id="schedule-section" style="grid-column:1 / -1;height:100%;overflow-y:auto;">
-        <div class="panel-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div class="panel-header"
+          style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
           <h2 style="margin:0;">Auto-Schedule</h2>
           <button id="btn-run-schedule" class="btn-primary" type="button">Jalankan Sekarang</button>
         </div>
@@ -202,13 +234,16 @@
       </section>
       <section class="hidden" id="channel-detail-section" style="grid-column:1 / -1;height:100%;overflow-y:auto;">
         <div class="panel">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px;flex-wrap:wrap;">
+          <div
+            style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px;flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:10px;">
-              <button type="button" id="btn-back-from-channel" class="btn-icon" style="padding:6px 12px;">← Kembali</button>
+              <button type="button" id="btn-back-from-channel" class="btn-icon" style="padding:6px 12px;">←
+                Kembali</button>
               <h2 id="channel-detail-title" style="margin:0;">Channel</h2>
             </div>
           </div>
-          <div id="channel-detail-list" style="display:flex;flex-direction:column;gap:8px;max-height:70vh;overflow-y:auto;padding-right:4px;"></div>
+          <div id="channel-detail-list"
+            style="display:flex;flex-direction:column;gap:8px;max-height:70vh;overflow-y:auto;padding-right:4px;"></div>
         </div>
       </section>
     </main>
@@ -229,70 +264,92 @@
 
   <style>
     @keyframes livePulse {
-      0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
-      70% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+      0% {
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+      }
+
+      70% {
+        box-shadow: 0 0 0 6px rgba(239, 68, 68, 0);
+      }
+
+      100% {
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+      }
     }
+
     .live-dot {
       animation: livePulse 1.6s infinite;
     }
+
     .pill.live-badge {
       background: rgba(239, 68, 68, 0.18);
       color: #f87171;
       border: 1px solid rgba(239, 68, 68, 0.45);
       font-weight: 700;
     }
+
     .pill.stream-badge {
       background: rgba(139, 92, 246, 0.18);
       color: #a78bfa;
       border: 1px solid rgba(139, 92, 246, 0.45);
       font-weight: 600;
     }
+
     body {
       background: linear-gradient(135deg, #0b1120 0%, #0f172a 50%, #111c33 100%) !important;
     }
-    .panel, .modal-card {
+
+    .panel,
+    .modal-card {
       background: rgba(20, 28, 48, 0.45) !important;
       backdrop-filter: blur(24px) saturate(140%);
       -webkit-backdrop-filter: blur(24px) saturate(140%);
       border: 1px solid rgba(255, 255, 255, 0.1) !important;
       box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
+
     .status-box {
       background: rgba(255, 255, 255, 0.04) !important;
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       border: 1px solid rgba(255, 255, 255, 0.08) !important;
     }
+
     .sidebar {
       background: rgba(15, 22, 38, 0.5) !important;
       backdrop-filter: blur(24px) saturate(140%);
       -webkit-backdrop-filter: blur(24px) saturate(140%);
       border-right: 1px solid rgba(255, 255, 255, 0.1) !important;
     }
+
     .mobile-menu-btn {
       display: none !important;
       padding: 6px 10px !important;
       font-size: 1.1rem !important;
     }
+
     @media (max-width: 960px) {
       .mobile-menu-btn {
         display: inline-flex !important;
       }
+
       .sidebar nav.module-list {
         display: none !important;
       }
+
       .sidebar.open nav.module-list {
         display: flex !important;
         flex-direction: column !important;
         gap: 6px !important;
         margin-top: 8px !important;
       }
+
       .layout {
         grid-template-columns: 1fr !important;
         height: auto !important;
         min-height: 100vh;
       }
+
       .sidebar {
         width: 100% !important;
         height: auto !important;
@@ -300,59 +357,76 @@
         border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
         padding: 12px 16px !important;
       }
+
       .sidebar .module-list {
         display: flex !important;
         flex-direction: column !important;
         gap: 6px !important;
       }
+
       .sidebar footer {
         display: none !important;
       }
+
       .main {
         height: auto !important;
         overflow: visible !important;
         grid-template-columns: 1fr !important;
       }
+
       #job-detail-section {
         height: auto !important;
         overflow: visible !important;
       }
-      #job-detail-section > div {
+
+      #job-detail-section>div {
         grid-template-columns: 1fr !important;
         height: auto !important;
       }
     }
-    html, body {
+
+    html,
+    body {
       max-width: 100%;
       overflow-x: hidden;
     }
+
     .panel {
       min-width: 0;
     }
-    .btn-primary, .btn-icon, .btn-download, .btn-danger {
+
+    .btn-primary,
+    .btn-icon,
+    .btn-download,
+    .btn-danger {
       white-space: nowrap;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
     }
+
     .panel h2 {
       font-size: 1.2rem;
       letter-spacing: -0.01em;
     }
+
     @media (max-width: 640px) {
       .panel {
         padding: 14px !important;
       }
+
       #schedule-content [style*="grid-template-columns:2fr"] {
         grid-template-columns: 1fr !important;
       }
+
       .results-grid {
         grid-template-columns: 1fr !important;
       }
     }
   </style>
-  <script src="/static/app.js?v=189"></script>
+  <script src="/static/app.js?v=191"></script>
   <script src="/static/js/affiliate.js?v=9"></script>
 </body>
+
 </html>

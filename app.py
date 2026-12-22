@@ -777,11 +777,11 @@ def upload_affiliate_facebook(payload: ThreadsUploadRequest) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="Item hasil tidak ditemukan.")
 
     caption = (payload.caption if payload.caption is not None else (target_item.get("caption") or target_item.get("title") or "")).strip()
-    shopee_url = _resolve_short_offer_link(target_item.get("shopee_url") or "")
+    shopee_url = _resolve_short_offer_link(target_item.get("shopee_url") or "", target_item.get("title") or "")
     if shopee_url and shopee_url not in caption:
         caption = f"{caption}\n\nbisa check disini\n{shopee_url}".strip()
     media_urls = target_item.get("source_gallery") or target_item.get("gallery") or [target_item.get("url")]
-    shopee_url = _resolve_short_offer_link(target_item.get("shopee_url") or "")
+    shopee_url = _resolve_short_offer_link(target_item.get("shopee_url") or "", target_item.get("title") or "")
     comment_text = f"bisa check disini\n{shopee_url}" if shopee_url else ""
     public_base_url = os.environ.get("PUBLIC_BASE_URL", "https://wife-reason-anchor.ngrok-free.dev").strip()
 
@@ -892,7 +892,7 @@ def _build_shopee_reels_video(out_dir: Path, gallery_urls: list[str], force: boo
         )
         ffmpeg_helper.run([
             "-f", "concat", "-safe", "0", "-i", str(concat_txt),
-            "-c:v", "libx264", "-preset", "fast", "-crf", "22",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "fast", "-crf", "22",
             "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "128k",
             "-movflags", "+faststart", str(reels_path),
         ])
@@ -924,17 +924,23 @@ def preview_affiliate_facebook_reels(payload: ThreadsUploadRequest) -> dict[str,
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-def _resolve_short_offer_link(shopee_url: str) -> str:
-    """Resolve a long Shopee URL back to its short offer_link from Google Sheets if available."""
-    if not shopee_url or "s.shopee.co.id" in shopee_url:
+def _resolve_short_offer_link(shopee_url: str, title: str = "") -> str:
+    """Resolve a long Shopee URL (or product title) to its short offer_link from Google Sheets if available."""
+    if shopee_url and "s.shopee.co.id" in shopee_url:
         return shopee_url
     try:
         sheet_data = get_shopee_threads_sheet()
+        t_low = title.strip().lower()
         for row in sheet_data.get("items", []):
             item_id = str(row.get("item_id") or "").strip()
             prod_link = str(row.get("product_link") or "").strip()
             offer = str(row.get("offer_link") or "").strip()
-            if offer and ((item_id and item_id in shopee_url) or (prod_link and prod_link in shopee_url)):
+            item_name = str(row.get("item_name") or row.get("product_name") or "").strip().lower()
+            if not offer:
+                continue
+            if shopee_url and ((item_id and item_id in shopee_url) or (prod_link and prod_link in shopee_url)):
+                return offer
+            if t_low and item_name and (t_low[:30] in item_name or item_name[:30] in t_low):
                 return offer
     except Exception:
         pass
@@ -954,7 +960,7 @@ def upload_affiliate_facebook_reels(payload: ThreadsUploadRequest) -> dict[str, 
         raise HTTPException(status_code=404, detail="Item hasil tidak ditemukan.")
 
     caption = (payload.caption if payload.caption is not None else (target_item.get("caption") or target_item.get("title") or "")).strip()
-    shopee_url = _resolve_short_offer_link(target_item.get("shopee_url") or "")
+    shopee_url = _resolve_short_offer_link(target_item.get("shopee_url") or "", target_item.get("title") or "")
     if shopee_url and shopee_url not in caption:
         caption = f"{caption}\n\nbisa check disini\n{shopee_url}".strip()
     comment_text = ""
@@ -1012,7 +1018,7 @@ def upload_affiliate_instagram(payload: ThreadsUploadRequest) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="Item hasil tidak ditemukan.")
 
     caption = (payload.caption if payload.caption is not None else (target_item.get("caption") or target_item.get("title") or "")).strip()
-    shopee_url = _resolve_short_offer_link(target_item.get("shopee_url") or "")
+    shopee_url = _resolve_short_offer_link(target_item.get("shopee_url") or "", target_item.get("title") or "")
     if shopee_url and shopee_url not in caption:
         caption = f"{caption}\n\nbisa check disini\n{shopee_url}".strip()
     media_urls = target_item.get("source_gallery") or target_item.get("gallery") or [target_item.get("url")]
@@ -1210,7 +1216,7 @@ def upload_to_threads(payload: ThreadsUploadRequest) -> dict[str, Any]:
     text = (payload.caption if payload.caption is not None else (target_item.get("caption") or target_item.get("title") or ""))
     full_text = text.strip()
     media_urls = target_item.get("source_gallery") or target_item.get("gallery") or [target_item.get("url")]
-    shopee_url = _resolve_short_offer_link(target_item.get("shopee_url") or "")
+    shopee_url = _resolve_short_offer_link(target_item.get("shopee_url") or "", target_item.get("title") or "")
     reply_text = f"bisa check disini\n{shopee_url}" if shopee_url else ""
     public_base_url = os.environ.get("PUBLIC_BASE_URL", "https://wife-reason-anchor.ngrok-free.dev").strip()
 

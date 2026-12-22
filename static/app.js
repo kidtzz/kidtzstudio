@@ -127,6 +127,13 @@ function saveQueue() {
 
 function renderLiveQueue() {
   if (!liveJobsQueueEl) return;
+  const hasDoneShopee = activeQueue.some((item) => (item.moduleId || item.data?.module) === "shoope_content" && item.data?.status === "done");
+  if (hasDoneShopee) {
+    for (let i = activeQueue.length - 1; i >= 0; i--) {
+      if (String(activeQueue[i].jobId).startsWith("temp_")) activeQueue.splice(i, 1);
+    }
+    try { localStorage.removeItem("kidtz_temp_shopee_jobs"); } catch {}
+  }
   const filtered = activeModule
     ? activeQueue.filter((item) => (item.moduleId || item.data?.module) === activeModule.id)
     : activeQueue;
@@ -202,6 +209,7 @@ setInterval(async () => {
   if (!running.length) return;
   for (const item of running) {
     try {
+      if (String(item.jobId).startsWith("temp_")) continue;
       const r = await fetch(`/api/jobs/${item.jobId}`);
       if (r.ok) item.data = await r.json();
     } catch (_) { }
