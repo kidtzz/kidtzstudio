@@ -1,4 +1,5 @@
 # Auto-update & auto-restart KidtzStudio on Windows Server
+# Tested auto-sync via GitHub
 $proc = Start-Process python -ArgumentList "app.py" -PassThru -NoNewWindow
 
 while ($true) {
