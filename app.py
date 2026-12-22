@@ -252,6 +252,18 @@ def run_schedule_now() -> dict[str, Any]:
     return {"started_jobs": jobs}
 
 
+@app.post("/api/credentials/upload")
+async def upload_credential_file(file: UploadFile = File(...)) -> dict[str, str]:
+    fname = Path(file.filename or "").name
+    allowed_prefixes = ("youtube_token", "tiktok_token", "facebook_pages", "instagram_accounts", "threads_accounts", "fb_user_token", "youtube_cookies")
+    if not fname or not any(fname.startswith(p) for p in allowed_prefixes) or not fname.endswith((".json", ".txt")):
+        raise HTTPException(status_code=400, detail="Nama file token tidak valid.")
+    CREDENTIALS_DIR.mkdir(parents=True, exist_ok=True)
+    content = await file.read()
+    (CREDENTIALS_DIR / fname).write_bytes(content)
+    return {"status": "ok", "filename": fname}
+
+
 @app.get("/api/accounts")
 def list_connected_accounts() -> dict[str, list[dict[str, str]]]:
     yt, tt = [], []

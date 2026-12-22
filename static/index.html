@@ -109,7 +109,11 @@
         <div class="panel" id="connected-accounts-card" style="margin-bottom:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
             <strong style="font-size:0.95rem;">Akun Terhubung</strong>
-            <button type="button" class="btn-icon" style="padding:4px 10px;font-size:0.76rem;cursor:pointer;" onclick="showAnalytics()" title="Refresh daftar akun">↻ Refresh</button>
+            <div style="display:flex;gap:6px;">
+              <input type="file" id="cred-upload-input" accept=".json,.txt" class="hidden" onchange="if(this.files[0]){const fd=new FormData();fd.append('file',this.files[0]);fetch('/api/credentials/upload',{method:'POST',body:fd}).then(r=>r.json()).then(d=>{alert(d.status==='ok'?'Token '+d.filename+' berhasil diupdate!':(d.detail||'Gagal'));showAnalytics();}).catch(e=>alert(e.message));this.value='';}" />
+              <button type="button" class="btn-icon" style="padding:4px 10px;font-size:0.76rem;cursor:pointer;" onclick="document.getElementById('cred-upload-input').click()" title="Upload file token (.json / .txt) ke server">⬆ Update Token</button>
+              <button type="button" class="btn-icon" style="padding:4px 10px;font-size:0.76rem;cursor:pointer;" onclick="showAnalytics()" title="Refresh daftar akun">↻ Refresh</button>
+            </div>
           </div>
           <div id="connected-accounts-list" style="display:flex;flex-direction:column;gap:6px;"></div>
         </div>
