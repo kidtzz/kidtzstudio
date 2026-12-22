@@ -186,7 +186,7 @@ async function loadShopeeSheetItems() {
             }, 45000);
           }
           const sep = item.url.includes("#") ? "&" : "#";
-          window.open(`${item.url}${sep}kidtz_url=${encodeURIComponent(item.url)}`, "_blank");
+          window.open(`${item.url}${sep}kidtz_url=${encodeURIComponent(item.url)}&kidtz_api=${encodeURIComponent(window.location.origin)}`, "_blank");
           window.focus();
         }
       };
@@ -222,7 +222,7 @@ async function loadShopeeSheetItems() {
           const item = items[idx];
           if (item?.url) {
             const sep = item.url.includes("#") ? "&" : "#";
-            const targetUrl = `${item.url}${sep}kidtz_url=${encodeURIComponent(item.url)}`;
+            const targetUrl = `${item.url}${sep}kidtz_url=${encodeURIComponent(item.url)}&kidtz_api=${encodeURIComponent(window.location.origin)}`;
             if (i === 0) {
               workerWin = window.open(targetUrl, "kidtz_shopee_worker");
             } else if (workerWin && !workerWin.closed) {
